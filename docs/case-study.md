@@ -80,12 +80,156 @@ Turns raw Bronze into typed, validated, deduplicated Silver tables, and keeps ev
 
 ### Status
 - Done: contracts, shared helper module, quarantine, reconciliation, idempotent MERGE for all nine sources, invoice lines, SCD2 accounts, referential checks, OPTIMIZE, partition test, packaged framework notebook.
-- Open decisions (not decided yet): late-arriving data policy (flag only, reprocessing window, or cut-off), Bronze Overwrite vs Append (blocks the watermark and incremental load), and the `web_sessions` schema-drift policy. Decided: Silver gets its own lakehouse (below).
+- Open decisions (not decided yet): late-arriving data policy (flag only, reprocessing window, or cut-off) and the `web_sessions` schema-drift policy. Decided: Silver gets its own lakehouse (below). The watermark and incremental load are built (see Phase 4, incremental load).
 - Pipeline orchestration done: `pl_bronze_ingest` runs `nb_silver_load` after Bronze ingestion, passing the pipeline run ID as `batch_id`.
-- Not yet built: watermark and incremental load, handling of the `web_sessions` schema-drift file.
+- Not yet built: handling of the `web_sessions` schema-drift file.
 
 ### Layer separation: Silver in its own lakehouse
 - **Layout:** `lh_bronze` (raw), `lh_silver` (clean), `wh_gold` (warehouse for modeled data). This follows Microsoft's medallion guidance of lakehouses for Bronze and Silver and a warehouse for Gold. A single lakehouse with schemas is also a documented option, but separate items give each layer its own boundary for access control and clear lineage.
 - **Cross-lakehouse read:** a Spark notebook reads tables from its default lakehouse only. `nb_silver_load` has `lh_silver` as default and reads Bronze through its OneLake path (`abfss://<workspace id>@onelake.dfs.fabric.microsoft.com/<lakehouse id>/Tables/dbo/<table>`) via a small `bronze()` helper, rather than relying on cross-lakehouse default-lakehouse behavior.
 - **Config files** (`silver_contracts.json`, `silver_helpers.py`) live in `lh_silver` Files/config, because `/lakehouse/default` points at the default lakehouse.
 - **Verified:** after the move, all nine sources loaded and balanced with identical counts, and 14 `slv_*` tables exist in `lh_silver`.
+
+## Phase 4 (continued): Incremental load
+
+### Business problem
+A full reload of every source on every run does not scale and hides failures. The platform should load only what is new, and a rerun after a failure must not duplicate or skip data.
+
+### Design
+- **Watermark 1, landing to Bronze.** `ctl.watermark` (in `wh_gold`) holds the last successfully loaded point per incremental source. The pipeline runs Lookup (read the watermark), Copy (only files newer than it), then a Stored procedure that advances the watermark. The watermark moves only after the load succeeded, so a failed run is retried from the same point.
+- **Watermark 2, Bronze to Silver.** Silver reads Bronze rows with `_ingested_at` newer than the value stored in `slv_watermark` (in `lh_silver`) and writes them with Delta MERGE on the primary key. A rerun cannot duplicate rows. The first run, with no watermark, takes everything.
+
+### Result
+The second Silver run read 0 new rows for the four incremental sources (audit batch `48239fc0...`), while the full-reload sources still ran. Still to confirm: Bronze row counts after the second run.
+
+## Phase 5: Gold star schema
+
+### Business problem
+Marketing, sales and finance each report a different revenue number. Gold gives one conformed model that all three can use, with numbers that reconcile back to Silver.
+
+### Approach
+Profiled the data in SQL first, then declared the grain of each fact (Kimball) before building. Details and the reasoning are in `decisions/004-gold-design-analysis.md`; the build scripts are `sql/02_build_gold_star_schema.sql` and `sql/03_gold_load_procedure.sql`.
+
+| Table | Grain | Rows |
+|---|---|---|
+| `fact_invoice_line` | one invoice line | 52,712 |
+| `fact_revenue_monthly` | invoice line by month, revenue recognised by days, void invoices excluded | 176,500 |
+| `fact_usage_daily` | account by day | 1,261,912 |
+| `fact_opportunity` | one opportunity (single snapshot) | 34,002 |
+| `fact_ad_spend` | campaign by day | 6,754 |
+| `fact_subscription` | one subscription | 13,975 |
+| `dim_account` | account version (SCD type 2) | 21,621 |
+| `dim_campaign` / `dim_product` / `dim_sales_rep` | campaign / plan by billing cadence / owner | 120 / 8 / 5 |
+| `dim_date` | calendar day, 2025-01-01 to 2027-12-31 | 1,095 |
+
+### Design decisions
+- **SCD type 2 account dimension.** The first version is valid from 1900-01-01 and an open version to 9999-12-31, so a fact joins with `date >= valid_from AND date < valid_to` and finds exactly one version. Revenue is attributed to the tier and owner the account had at the time.
+- **Recognised revenue by days.** Each non-void invoice line is spread over its service period by days into `fact_revenue_monthly`, because annual plans bill once but earn monthly.
+- **Region from an owner lookup.** The four regions cannot be derived from country, so `dim_sales_rep` maps each owner to a region (synthetic mapping, flagged as such).
+- **Rerunnable load.** `gold.usp_load_gold` updates dimensions with MERGE (surrogate keys stay stable) and reloads the facts in one transaction, because the whole build takes about 20 to 25 seconds. Full reload also absorbs late usage events.
+- **Reconciliation on every run.** Twelve checks against Silver are written to `ctl.gold_reconciliation` with the run id.
+
+### Results
+- Run twice: every row count and every dimension key sum was identical (idempotent, stable keys).
+- All expect-zero checks were 0 in both runs: row counts equal Silver, billed line amounts equal invoice totals, no fact row without an account key.
+- Recognised revenue differs from billed line amount by -0.22 across 176,500 rows (rounding).
+
+### Problems found and how they were solved
+- **CREATE SCHEMA and CREATE PROCEDURE must be first in their batch.** Running them after other statements failed; run them on their own.
+- **Key checksum overflow.** Fabric IDENTITY keys start near 5.99e18, so summing them as BIGINT overflowed; the check now sums as DECIMAL(38,0).
+- **Assumptions corrected by profiling.** Opportunities have one snapshot, not stage history, and accounts have at most two versions, so pipeline velocity and SCD2 were designed around that.
+
+### Orchestration
+`pl_bronze_ingest` now runs Bronze ingestion, `nb_silver_load`, a Refresh SQL Endpoint activity (so Gold does not read stale Silver through the Lakehouse's SQL analytics endpoint), then `load_gold` with the pipeline run id as `run_id`. First end-to-end run of the full chain is being verified.
+
+### Status
+- Done: star schema, rerunnable load procedure, reconciliation log, Gold wired into the pipeline.
+- Open: data dictionary, reporting views, confirmation of the first full pipeline run.
+
+## Phase 8: Row-level security (Gold warehouse)
+
+### What was built
+`sql/04_row_level_security.sql`: a mapping table `security.user_region` (user to region, `ALL` = unrestricted), one inline table-valued predicate function `security.fn_region_access(account_key)` that resolves account to sales rep to region, and one security policy `security.region_policy` applying it as a filter predicate to six tables (five facts and `dim_account`).
+
+### Proof
+Invoice lines grouped by region: mapped to `ALL` returned four regions summing to 52,712 (equal to the table row count); mapped to `EMEA` returned EMEA only. Mapping restored to `ALL` afterwards (verified by the total of 34,002 opportunities).
+
+### Limits and decisions
+- `fact_ad_spend` has no account or territory, so it cannot be filtered by region.
+- Filter predicates also apply to DELETE, so the identity that runs the Gold load must stay mapped to `ALL`, otherwise the full reload would only delete visible rows and duplicate the rest.
+- The predicate function uses SCHEMABINDING: drop the policy, then the function, before altering the tables it reads.
+- A single identity cannot demonstrate multiple users, so the test switches the mapping row for the signed-in user.
+- Column-level security and dynamic data masking are documented as definitions only, for the same reason.
+- No row-level security role on the semantic model (decision: out of scope). Because the model uses Direct Lake on OneLake, it does not use the SQL endpoint for permission checks, so the SQL policy does not filter model queries.
+- Sensitivity labels are disabled by the organisation's tenant settings (the Fabric UI reports the setting is turned off), so no label was applied.
+
+## Phase 9: Semantic model
+
+### What was built
+`sm_northwind_revenue`: Direct Lake on OneLake over `wh_gold` with 11 tables, 18 many-to-one single-direction relationships (the inactive `fact_opportunity.close_date_key` relationship is used through USERELATIONSHIP), `dim_date` marked as the date table on `full_date`, 12 measures in `semantic_model/measures.dax`, endorsed as Promoted. Certified and Master data endorsement need tenant-level setup and were not available.
+
+### Why Direct Lake on OneLake
+It never falls back to DirectQuery. The trade-off is that it ignores the SQL endpoint's RLS policy, which is why the model has no RLS (see Phase 8).
+
+### Validation (all from the model)
+Recognised revenue 114,003,503.78 against invoiced 114,003,504 (rounding gap 0.22, same as the Gold reconciliation); win rate 0.7473 (14,220 won of 19,028 closed); 14,974 open opportunities; average won deal 12,244.15; average won cycle 49.42 days; 13,834 new customers; CAC 4,867.37 (ad spend only, no sales cost; the generated ad spend is high relative to revenue, a quirk of the synthetic data).
+
+### Problems found and how they were solved
+- **Ambiguous-path error when saving a relationship.** One relationship had been created backwards (dimension in the From column), which created two competing paths. Deleting and recreating it with the fact table as From fixed it.
+- **NRR with a 12-month lookback was not meaningful.** History starts in 2025-12 with a tiny base, and months after 2026-11 only contain revenue recognised from invoices already issued. The measure uses a 3-month lookback (quarterly NRR) and matches on `account_id` rather than the SCD2 surrogate key; months after 2026-11 are ignored.
+
+## Phase 6 (continued): Orchestration build status
+`pl_bronze_ingest` now runs: Lookup of sources, ForEach Bronze ingest, `nb_silver_load`, Refresh SQL analytics endpoint, `load_gold`, then `refresh_semantic_model` (Direct Lake refresh, waits on completion). Parameters `env` (default `dev`) and `run_date` (default empty = today) feed the failure messages; both loads are watermark-driven, so `run_date` labels the run and does not select data. Every step has its own failure path: a Fail activity with an error code and a message containing step, env, run_date and run_id. One shared alert is not possible because multiple On fail lines into one activity behave as AND, so there is one Fail box per step. The Office 365 Email activity needs a mailbox and the trial account has none, so the alert is the Fail message in Monitor; with a mailbox it would be swapped for an Email or Teams activity. Daily schedule: 03:00 Pacific, ending 2026-12-10 (trial end).
+
+Open: storage event trigger (OneLake FileCreated on `Files/landing` via Activator) is designed but deferred; it will be created, proven once with a dummy file and removed while capturing screenshots (see `docs/screenshot-checklist.md`). Recovery test (kill mid-run and rerun) still to do.
+
+### Phase 8 (continued): column-level security and dynamic masking
+Applied in `wh_gold` (`sql/05_column_security_and_masking_reference.sql`, sections 1 and 2): the role `gold_analyst_restricted` and a column-level grant that lets it read `fact_opportunity` without the deal amount. Verified from `sys.database_permissions`: nine granted columns, no `amount`. The role has no members, because a single trial identity cannot show a restricted user's view, so the behaviour is not demonstrated, only the applied definition. The partial mask on `dim_account.account_name` (sections 3 and 4) is written but not applied, since it alters a table the Gold load rewrites. As with RLS, the Direct Lake on OneLake model does not use the SQL endpoint for permission checks, so neither feature filters model queries.
+
+### Phase 8 (continued): OneLake security on lh_silver
+
+- Created OneLake security role `silverrestrictedreader` on `lh_silver` (2026-11-29), scoped to five silver tables: slv_opportunities, slv_invoices, slv_accounts, slv_dq_results, slv_invoice_lines. The quarantine table is deliberately excluded.
+- Applied as a definition: no members were added and nothing was demonstrated with a second user.
+- The role was created with permissions Read and ReadWrite. A true read-only role would use Read only; this was left as created.
+- The default role `DefaultReader` was not changed. OneLake roles are additive (most permissive access wins), so the new role restricts nobody until DefaultReader is removed or narrowed.
+- Workspace Admin, Member and Contributor roles bypass OneLake roles; enforcement applies to Viewer or read-only sharing.
+- Layers: wh_gold is secured with T-SQL (RLS, column grant, masking definition); lh_silver is secured with OneLake roles.
+
+### Phase 6 (continued): first full run with the extended pipeline
+
+- Run 81db616f-56c3-4f38-8b64-4b4244deb045 (2026-11-29, started 9:59 PM Pacific) finished Succeeded with 41 activity rows.
+- Every main-path activity completed: lkp_sources, fe_sources (per-source log_success), nb_silver_load, refresh_silver_endpoint, load_gold, refresh_semantic_model. No fail_* box fired.
+- Reconciliation: `ctl.gold_reconciliation` holds 60 rows (12 checks for each of 5 runs, including run 81db616f). Every check is 0.00 in every run except "recognised revenue minus non-void line amount", which is -0.22 in all five (rounding). Screenshot: `docs/screenshots/06_gold_reconciliation_results.png`.
+
+## Phase 11: dev to prod deployment pipeline
+
+- Deployment pipeline `nw-pipeline` has two stages: Development (nw-dev) and Production (nw-prod). Before the first deploy, all 10 items showed "Only in source" in Production.
+- Deployment pipelines copy item definitions (structure), not data. A lakehouse arrives as an empty container: no tables and no files.
+- First deploy (2026-11-29, 11:32 PM): the lakehouses, environment and four notebooks deployed. The warehouse `wh_gold` failed its SQL project build ("SQL Project build failed", about 135 unresolved-reference errors for `[lh_silver].[dbo].[slv_*]` columns in `gold.usp_load_gold`), so the semantic model and the pipeline were not deployed. The failed build also left an empty `wh_gold` shell in prod, shown as "Not in source", which had to be deleted before a redeploy.
+- Cause: the warehouse build resolves `lh_silver.dbo.slv_*`, and prod `lh_silver` had no tables. The SQL analytics endpoint of that lakehouse keeps its own table list and can lag behind the lakehouse, so a manual Metadata Sync was also run on it.
+- Fix: a notebook in dev (`nb_schema_export`) printed one `CREATE TABLE IF NOT EXISTS` statement per silver table (15 tables, schema only). That script was run in prod (`nb_schema_import`). The first run printed "15 tables created" but created nothing in prod, because the lakehouse picker lists same-named lakehouses from both workspaces and the attached one was not the prod copy. After attaching `lh_silver` with Location nw-prod, the 15 tables appeared in prod. The printed count is only `len(stmts)`, so it is not proof; the lakehouse Explorer is.
+- Second deploy (2026-11-30, 11:29 PM) succeeded. In the compare view `pl_bronze_ingest`, `sm_northwind_revenue` and `wh_gold` show "Same as source", and so do the lakehouses and four notebooks.
+- Checked in prod `wh_gold`: schemas `ctl`, `dbo`, `gold`, `security`; procedures `ctl.usp_log_run`, `ctl.usp_set_watermark`, `gold.usp_load_gold`; role `gold_analyst_restricted`; security policy `region_policy`; the `ctl.*` and `gold.dim_*` / `gold.fact_*` tables. So the warehouse structure and the row-level security survive promotion. No data was promoted; prod holds structure only, which is the intended proof.
+- Expected differences left in place: `nb_schema_import` is prod-only (Not in source) and `nb_schema_export` is dev-only (Only in source). `env_nw` shows "Different from source" because its Spark compute settings differ by design: dev uses a custom instance pool (4 cores, 28g, max 2 executors) and prod uses the default pool (8 cores, 56g, max 9). The dev pool id exists only in nw-dev, so it was not promoted.
+- Lesson on order: the lakehouse tables (schema) must exist in the target stage before a warehouse that references them can deploy. Create them with an idempotent schema notebook, then deploy, then load data by running the pipeline in prod.
+- Lesson on checking: a success message from a notebook is not proof of where it wrote. Check the item in the target workspace (the URL carries the workspace id: nw-dev `82b494dc`, nw-prod `4d825ebe`).
+- Not verified (open): that prod `nb_silver_load` is bound to the prod lakehouse (its saved metadata named the dev lakehouse), that the prod semantic model is bound to the prod `wh_gold`, the prod pipeline's schedule and parameters, and whether the OneLake role `silverrestrictedreader` arrived in prod `lh_silver`.
+
+## Phase 6 (continued): event trigger proof (2026-12-01)
+
+- Activator item `act_landing_file_created`, rule `rule_landing_file_created`: source OneLake events, event type `Microsoft.Fabric.OneLake.FileCreated` only (the default of six types was reduced), scoped to `lh_bronze` `Files/landing`, action Run Pipeline `pl_bronze_ingest`.
+- Test: uploaded one small text file to `Files/landing`. The Activator live feed showed the FileCreated event, and the rule's Action table showed one Run Pipeline invocation in the same second (7:01:05 AM UTC).
+- Caveat: the Monitor historical-runs view did not show a new run when checked, so the evidence is the event plus the action invocation, not a Monitor row.
+- The rule was then removed so it cannot start the pipeline again when new data lands. Screenshots: `docs/screenshots/03_event_trigger_*.png`.
+
+## Phase 11 (continued): Git integration
+
+- nw-dev is connected to this GitHub repo. Flow practised: Checkout new branch in the workspace (same workspace, branch created from the last synced commit), commit the 7 changed items from the Source control panel, open a pull request on GitHub (PR #1, 53 files), merge to `main`, then switch the workspace back to `main`.
+- Checkout new branch keeps the same workspace; Branch out creates a new workspace plus a branch, which suits isolated development.
+- Git stores item definitions only. It does not run or validate code, and GitHub's "Able to merge" only means no line-level conflicts. Validation would need CI such as GitHub Actions.
+- A warehouse is stored in Git as a database project. The SQL project of `wh_gold` is also kept in `database_project/` and documented in `docs/data-dictionary.md`.
+- Screenshots: `docs/screenshots/11_git_*.png`.
+
+## Deferred
+- Recovery test (break one step so its `fail_*` box fires, read the message in Monitor, fix, rerun) was not done.
+- Prod data load was not done; promotion proof is structure only.

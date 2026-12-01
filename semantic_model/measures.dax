@@ -1,0 +1,46 @@
+// measures.dax
+// Purpose: Phase 9 measures for sm_northwind_revenue1 (Direct Lake on OneLake over wh_gold).
+// Run in DAX query view, then click "Update model with changes" to save to the model.
+// Definitions:
+//   Recognised Revenue  sum of recognised_amount (invoice amount spread by days over its period)
+//   Invoiced Amount     sum of non-void invoice lines; ties to Recognised Revenue within rounding
+//   Win Rate            won / closed, by close date (inactive close_date_key relationship via USERELATIONSHIP)
+//   Pipeline Velocity   open opps x win rate x avg won deal size / avg won cycle days (revenue per day)
+//   New Customers       distinct accounts with a won 'new' opportunity, by close date
+//   CAC                 ad spend / new customers (ad-spend CAC only; no sales cost)
+//   NRR                 quarterly: revenue now from accounts with revenue 3 months ago / their revenue then;
+//                       matches on account_id (not SCD2 account_key); history is under 12 months so no 12M NRR.
+//                       Months after 2026-11 hold only forward-recognised revenue (no renewals), so ignore them.
+// Validation (2026-11-29): Recognised 114,003,503.78 vs Invoiced 114,003,504; Win Rate 0.7473 (14,220/19,028);
+//   Open Pipeline Count 14,974; Avg Deal Size 12,244.15; Avg Cycle 49.42 days; New Customers 13,834; CAC 4,867.37.
+DEFINE
+MEASURE fact_revenue_monthly[Recognised Revenue] = SUM(fact_revenue_monthly[recognised_amount])
+MEASURE fact_invoice_line[Invoiced Amount] =
+    CALCULATE(SUM(fact_invoice_line[line_amount]), fact_invoice_line[is_void] = 0)
+MEASURE fact_opportunity[Opportunities Closed] =
+    CALCULATE(COUNTROWS(fact_opportunity), fact_opportunity[is_closed] = 1,
+              USERELATIONSHIP(fact_opportunity[close_date_key], dim_date[date_key]))
+MEASURE fact_opportunity[Opportunities Won] =
+    CALCULATE(COUNTROWS(fact_opportunity), fact_opportunity[is_won] = 1,
+              USERELATIONSHIP(fact_opportunity[close_date_key], dim_date[date_key]))
+MEASURE fact_opportunity[Win Rate] = DIVIDE([Opportunities Won], [Opportunities Closed])
+MEASURE fact_opportunity[Open Pipeline Count] =
+    CALCULATE(COUNTROWS(fact_opportunity), fact_opportunity[is_closed] = 0)
+MEASURE fact_opportunity[Avg Deal Size] =
+    CALCULATE(AVERAGE(fact_opportunity[amount]), fact_opportunity[is_won] = 1)
+MEASURE fact_opportunity[Avg Sales Cycle Days] =
+    CALCULATE(AVERAGE(fact_opportunity[cycle_days]), fact_opportunity[is_won] = 1)
+MEASURE fact_opportunity[Pipeline Velocity] =
+    DIVIDE([Open Pipeline Count] * [Win Rate] * [Avg Deal Size], [Avg Sales Cycle Days])
+MEASURE fact_opportunity[New Customers] =
+    CALCULATE(DISTINCTCOUNT(fact_opportunity[account_key]), fact_opportunity[is_won] = 1,
+              fact_opportunity[opportunity_type] = "new",
+              USERELATIONSHIP(fact_opportunity[close_date_key], dim_date[date_key]))
+MEASURE fact_ad_spend[CAC] = DIVIDE(SUM(fact_ad_spend[spend]), [New Customers])
+MEASURE fact_revenue_monthly[NRR] =
+    VAR PriorDates = DATEADD(dim_date[full_date], -3, MONTH)
+    VAR BaseAccounts =
+        CALCULATETABLE(FILTER(VALUES(dim_account[account_id]), [Recognised Revenue] > 0), PriorDates)
+    VAR PriorRevenue = CALCULATE([Recognised Revenue], PriorDates)
+    VAR CurrentRevenueFromBase = CALCULATE([Recognised Revenue], BaseAccounts)
+    RETURN DIVIDE(CurrentRevenueFromBase, PriorRevenue)
