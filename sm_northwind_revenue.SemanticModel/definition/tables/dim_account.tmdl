@@ -1,0 +1,163 @@
+table dim_account
+	lineageTag: 945cc8da-db91-475e-9f31-b3d0746bfdf1
+	sourceLineageTag: [gold].[dim_account]
+
+	column account_key
+		dataType: int64
+		formatString: 0
+		lineageTag: e0ddbe36-a277-45c0-8547-132d44a148a8
+		sourceLineageTag: account_key
+		summarizeBy: none
+		sourceColumn: account_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column account_id
+		dataType: string
+		lineageTag: 5d0d4164-80af-4683-b950-fef9bd3ae9c7
+		sourceLineageTag: account_id
+		summarizeBy: none
+		sourceColumn: account_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column source_valid_from
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: c6453155-8348-4b92-a0d8-a7dface20014
+		sourceLineageTag: source_valid_from
+		summarizeBy: none
+		sourceColumn: source_valid_from
+
+		annotation SummarizationSetBy = Automatic
+
+	column account_name
+		dataType: string
+		lineageTag: 7cdc10f5-9518-45ae-adae-b5a51ccb9aaa
+		sourceLineageTag: account_name
+		summarizeBy: none
+		sourceColumn: account_name
+
+		annotation SummarizationSetBy = Automatic
+
+	column industry
+		dataType: string
+		lineageTag: 4926200d-68f6-4ab3-884c-27aa429e15dd
+		sourceLineageTag: industry
+		summarizeBy: none
+		sourceColumn: industry
+
+		annotation SummarizationSetBy = Automatic
+
+	column country
+		dataType: string
+		lineageTag: 63b63241-de83-4a3b-ba58-125c136c37e0
+		sourceLineageTag: country
+		summarizeBy: none
+		sourceColumn: country
+
+		annotation SummarizationSetBy = Automatic
+
+	column tier
+		dataType: string
+		lineageTag: 32a12d01-2e4b-4603-b0c3-ea0bdf094d48
+		sourceLineageTag: tier
+		summarizeBy: none
+		sourceColumn: tier
+
+		annotation SummarizationSetBy = Automatic
+
+	column account_status
+		dataType: string
+		lineageTag: b5f49126-12dd-4b89-a711-040884a74e7f
+		sourceLineageTag: account_status
+		summarizeBy: none
+		sourceColumn: account_status
+
+		annotation SummarizationSetBy = Automatic
+
+	column owner
+		dataType: string
+		lineageTag: c705903f-5ac4-4ea2-88da-0139dc22a36f
+		sourceLineageTag: owner
+		summarizeBy: none
+		sourceColumn: owner
+
+		annotation SummarizationSetBy = Automatic
+
+	column sales_rep_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 5003813c-3339-42f4-803f-8683d07c7403
+		sourceLineageTag: sales_rep_key
+		summarizeBy: none
+		sourceColumn: sales_rep_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column created_date
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: 36600e6e-83f0-4a79-a758-64b9e5ceaea6
+		sourceLineageTag: created_date
+		summarizeBy: none
+		sourceColumn: created_date
+
+		annotation SummarizationSetBy = Automatic
+
+	column acquisition_campaign_id
+		dataType: string
+		lineageTag: ebbd107c-6edd-49c6-90c1-0f08bdd29822
+		sourceLineageTag: acquisition_campaign_id
+		summarizeBy: none
+		sourceColumn: acquisition_campaign_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column acquisition_campaign_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 5a88fb49-1a92-491d-8424-ce73abd54597
+		sourceLineageTag: acquisition_campaign_key
+		summarizeBy: none
+		sourceColumn: acquisition_campaign_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column valid_from
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: 94511484-af5a-48c0-b63b-04839af8406f
+		sourceLineageTag: valid_from
+		summarizeBy: none
+		sourceColumn: valid_from
+
+		annotation SummarizationSetBy = Automatic
+
+	column valid_to
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: 3602a263-71e4-49f2-90e0-426a150675de
+		sourceLineageTag: valid_to
+		summarizeBy: none
+		sourceColumn: valid_to
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_current
+		dataType: int64
+		formatString: 0
+		lineageTag: 3d0e9589-1616-452f-b0c1-10b676fd6487
+		sourceLineageTag: is_current
+		summarizeBy: sum
+		sourceColumn: is_current
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_account = entity
+		mode: directLake
+		source
+			entityName: dim_account
+			schemaName: gold
+			expressionSource: 'DirectLake - wh_gold'
+

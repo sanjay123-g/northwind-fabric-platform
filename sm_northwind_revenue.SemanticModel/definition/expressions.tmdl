@@ -1,0 +1,11 @@
+expression 'DirectLake - wh_gold' =
+		let
+		    Source = AzureStorage.DataLake("https://onelake.dfs.fabric.microsoft.com/82b494dc-d048-486d-9dc1-61aed01f62a3/ad2d1384-74cf-4b8f-a2cf-c966a0c22006", [HierarchicalNavigation=true])
+		in
+		    Source
+	lineageTag: 2fa43b8b-ab07-4928-9c10-14b79301fcce
+
+	annotation PBI_IncludeFutureArtifacts = False
+
+	annotation PBI_RemovedChildren = [{"remoteItemId":{"analysisServicesObject":{"sourceName":null,"sourceLineageTag":"[ctl].[watermark]"}},"objectType":"Table"},{"remoteItemId":{"analysisServicesObject":{"sourceName":null,"sourceLineageTag":"[ctl].[run_log]"}},"objectType":"Table"},{"remoteItemId":{"analysisServicesObject":{"sourceName":null,"sourceLineageTag":"[ctl].[source_config]"}},"objectType":"Table"},{"remoteItemId":{"analysisServicesObject":{"sourceName":null,"sourceLineageTag":"[ctl].[gold_reconciliation]"}},"objectType":"Table"},{"remoteItemId":{"analysisServicesObject":{"sourceName":null,"sourceLineageTag":"[security].[user_region]"}},"objectType":"Table"}]
+

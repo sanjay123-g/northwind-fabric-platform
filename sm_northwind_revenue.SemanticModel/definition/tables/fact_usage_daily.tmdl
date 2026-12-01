@@ -1,0 +1,71 @@
+table fact_usage_daily
+	lineageTag: 5b4443c5-a5e1-4d45-93bd-a73ddb57106b
+	sourceLineageTag: [gold].[fact_usage_daily]
+
+	column account_key
+		dataType: int64
+		formatString: 0
+		lineageTag: daa833c6-5d37-417f-a17e-a747ed925937
+		sourceLineageTag: account_key
+		summarizeBy: none
+		sourceColumn: account_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column date_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 121b8312-f1fd-4056-9635-e560a0373f08
+		sourceLineageTag: date_key
+		summarizeBy: none
+		sourceColumn: date_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column event_count
+		dataType: int64
+		formatString: 0
+		lineageTag: f7316d84-d1a2-48c0-8a64-9e03ac68bef0
+		sourceLineageTag: event_count
+		summarizeBy: sum
+		sourceColumn: event_count
+
+		annotation SummarizationSetBy = Automatic
+
+	column total_quantity
+		dataType: int64
+		formatString: 0
+		lineageTag: 725f38ab-ba0f-4ccc-ba0a-ad380cdb4717
+		sourceLineageTag: total_quantity
+		summarizeBy: sum
+		sourceColumn: total_quantity
+
+		annotation SummarizationSetBy = Automatic
+
+	column active_users
+		dataType: int64
+		formatString: 0
+		lineageTag: b99f4678-25c2-498b-b079-d84cf01e5058
+		sourceLineageTag: active_users
+		summarizeBy: sum
+		sourceColumn: active_users
+
+		annotation SummarizationSetBy = Automatic
+
+	column late_event_count
+		dataType: int64
+		formatString: 0
+		lineageTag: a9dc7585-ef63-47b7-aef2-0024f64a9cb2
+		sourceLineageTag: late_event_count
+		summarizeBy: sum
+		sourceColumn: late_event_count
+
+		annotation SummarizationSetBy = Automatic
+
+	partition fact_usage_daily = entity
+		mode: directLake
+		source
+			entityName: fact_usage_daily
+			schemaName: gold
+			expressionSource: 'DirectLake - wh_gold'
+

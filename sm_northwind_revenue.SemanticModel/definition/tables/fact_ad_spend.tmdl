@@ -1,0 +1,67 @@
+table fact_ad_spend
+	lineageTag: 9aaf41a5-3214-414c-b64a-bbf6c97e9e78
+	sourceLineageTag: [gold].[fact_ad_spend]
+
+	measure CAC = DIVIDE(SUM(fact_ad_spend[spend]), [New Customers])
+		lineageTag: 9e2c1b35-d6b8-4c9f-acb4-ce461dc03223
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column campaign_key
+		dataType: int64
+		formatString: 0
+		lineageTag: f9c3bbd9-7c41-4b0f-8cbc-7a033062a4f9
+		sourceLineageTag: campaign_key
+		summarizeBy: none
+		sourceColumn: campaign_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column date_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 2a508aff-e2c9-4f32-bc20-4735c658aa08
+		sourceLineageTag: date_key
+		summarizeBy: none
+		sourceColumn: date_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column spend
+		dataType: double
+		lineageTag: 8ff01f2c-fee7-4f6e-869a-0808e73a4ff5
+		sourceLineageTag: spend
+		summarizeBy: sum
+		sourceColumn: spend
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column impressions
+		dataType: int64
+		formatString: 0
+		lineageTag: cd8341f7-42b2-44f0-ad6e-19e026706a3a
+		sourceLineageTag: impressions
+		summarizeBy: sum
+		sourceColumn: impressions
+
+		annotation SummarizationSetBy = Automatic
+
+	column clicks
+		dataType: int64
+		formatString: 0
+		lineageTag: 3b5b5d8f-53a0-4e6d-9287-cd6371bde351
+		sourceLineageTag: clicks
+		summarizeBy: sum
+		sourceColumn: clicks
+
+		annotation SummarizationSetBy = Automatic
+
+	partition fact_ad_spend = entity
+		mode: directLake
+		source
+			entityName: fact_ad_spend
+			schemaName: gold
+			expressionSource: 'DirectLake - wh_gold'
+

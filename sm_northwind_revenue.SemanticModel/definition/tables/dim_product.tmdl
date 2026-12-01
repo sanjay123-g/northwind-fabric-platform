@@ -1,0 +1,39 @@
+table dim_product
+	lineageTag: d048b907-6362-4a06-89e3-28155e209fd0
+	sourceLineageTag: [gold].[dim_product]
+
+	column product_key
+		dataType: int64
+		formatString: 0
+		lineageTag: b2c69496-d2b0-4a6b-9794-8f178649eed3
+		sourceLineageTag: product_key
+		summarizeBy: none
+		sourceColumn: product_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column plan
+		dataType: string
+		lineageTag: 446f82f5-b752-4011-8370-0e4b5aa82979
+		sourceLineageTag: plan
+		summarizeBy: none
+		sourceColumn: plan
+
+		annotation SummarizationSetBy = Automatic
+
+	column billing_cadence
+		dataType: string
+		lineageTag: bb0e6f4a-a863-4f0f-a8b9-87c5a7ec87d2
+		sourceLineageTag: billing_cadence
+		summarizeBy: none
+		sourceColumn: billing_cadence
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_product = entity
+		mode: directLake
+		source
+			entityName: dim_product
+			schemaName: gold
+			expressionSource: 'DirectLake - wh_gold'
+

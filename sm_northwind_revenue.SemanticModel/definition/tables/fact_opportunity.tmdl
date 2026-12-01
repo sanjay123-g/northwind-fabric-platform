@@ -1,0 +1,170 @@
+table fact_opportunity
+	lineageTag: 4aafe561-2aa3-4c69-9bec-d6a3c2d7b6f7
+	sourceLineageTag: [gold].[fact_opportunity]
+
+	measure 'Opportunities Closed' = ```
+			
+			    CALCULATE(COUNTROWS(fact_opportunity), fact_opportunity[is_closed] = 1,
+			              USERELATIONSHIP(fact_opportunity[close_date_key], dim_date[date_key]))
+			```
+		formatString: 0
+		lineageTag: 4e71c075-55a7-4dbf-b691-b287686d5b26
+
+	measure 'Opportunities Won' = ```
+			
+			    CALCULATE(COUNTROWS(fact_opportunity), fact_opportunity[is_won] = 1,
+			              USERELATIONSHIP(fact_opportunity[close_date_key], dim_date[date_key]))
+			```
+		formatString: 0
+		lineageTag: 5872981d-561e-4daa-aec4-cc197f69f20f
+
+	measure 'Win Rate' = DIVIDE([Opportunities Won], [Opportunities Closed])
+		lineageTag: 95ca6c43-f52f-451f-8ad2-4674cb377abf
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	measure 'Open Pipeline Count' = ```
+			
+			    CALCULATE(COUNTROWS(fact_opportunity), fact_opportunity[is_closed] = 0)
+			```
+		formatString: 0
+		lineageTag: abda0143-ecd7-453a-8d35-c4c7e0172a25
+
+	measure 'Avg Deal Size' = ```
+			
+			    CALCULATE(AVERAGE(fact_opportunity[amount]), fact_opportunity[is_won] = 1)
+			```
+		lineageTag: 7c00d1b2-8b9c-4bd9-b0d9-8db4b961cf19
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	measure 'Avg Sales Cycle Days' = ```
+			
+			    CALCULATE(AVERAGE(fact_opportunity[cycle_days]), fact_opportunity[is_won] = 1)
+			```
+		lineageTag: c838f887-6536-4e14-a97f-867577d72580
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	measure 'Pipeline Velocity' = ```
+			
+			    DIVIDE([Open Pipeline Count] * [Win Rate] * [Avg Deal Size], [Avg Sales Cycle Days])
+			```
+		lineageTag: fa173467-85fd-403b-a03a-350b441ec920
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	measure 'New Customers' = ```
+			
+			    CALCULATE(DISTINCTCOUNT(fact_opportunity[account_key]), fact_opportunity[is_won] = 1,
+			              fact_opportunity[opportunity_type] = "new",
+			              USERELATIONSHIP(fact_opportunity[close_date_key], dim_date[date_key]))
+			```
+		formatString: 0
+		lineageTag: c5047380-05d8-4b41-8de3-bbed17fd1c93
+
+	column opportunity_id
+		dataType: string
+		lineageTag: 5725ce67-fd86-49e2-91a8-32811b41b2a7
+		sourceLineageTag: opportunity_id
+		summarizeBy: none
+		sourceColumn: opportunity_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column account_key
+		dataType: int64
+		formatString: 0
+		lineageTag: b8f889a8-acc0-4332-ab10-86cf87b16ec5
+		sourceLineageTag: account_key
+		summarizeBy: none
+		sourceColumn: account_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column created_date_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 089c291a-8a5b-4389-a03b-fb2a65ed02ae
+		sourceLineageTag: created_date_key
+		summarizeBy: none
+		sourceColumn: created_date_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column close_date_key
+		dataType: int64
+		formatString: 0
+		lineageTag: c7f77df8-eb2b-416d-bdc0-f001866b6d8c
+		sourceLineageTag: close_date_key
+		summarizeBy: sum
+		sourceColumn: close_date_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column stage
+		dataType: string
+		lineageTag: 56043060-e73e-4c1a-aab3-524521d77d34
+		sourceLineageTag: stage
+		summarizeBy: none
+		sourceColumn: stage
+
+		annotation SummarizationSetBy = Automatic
+
+	column opportunity_type
+		dataType: string
+		lineageTag: 663f8747-7433-4576-a759-6e15218ce4a9
+		sourceLineageTag: opportunity_type
+		summarizeBy: none
+		sourceColumn: opportunity_type
+
+		annotation SummarizationSetBy = Automatic
+
+	column amount
+		dataType: double
+		lineageTag: a71c0912-b563-4208-a2ed-87162c6e227a
+		sourceLineageTag: amount
+		summarizeBy: sum
+		sourceColumn: amount
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column is_closed
+		dataType: int64
+		formatString: 0
+		lineageTag: ab0f9715-0853-4943-9881-d7453f175aa7
+		sourceLineageTag: is_closed
+		summarizeBy: sum
+		sourceColumn: is_closed
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_won
+		dataType: int64
+		formatString: 0
+		lineageTag: 4255b4be-f25f-41d0-a6b3-552ad4c90fef
+		sourceLineageTag: is_won
+		summarizeBy: sum
+		sourceColumn: is_won
+
+		annotation SummarizationSetBy = Automatic
+
+	column cycle_days
+		dataType: int64
+		formatString: 0
+		lineageTag: 43bea4fb-75d0-4aae-960a-6df35b47680c
+		sourceLineageTag: cycle_days
+		summarizeBy: sum
+		sourceColumn: cycle_days
+
+		annotation SummarizationSetBy = Automatic
+
+	partition fact_opportunity = entity
+		mode: directLake
+		source
+			entityName: fact_opportunity
+			schemaName: gold
+			expressionSource: 'DirectLake - wh_gold'
+
