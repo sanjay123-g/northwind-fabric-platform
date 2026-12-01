@@ -1,5 +1,5 @@
 # 002 Shortcuts vs copying data into bronze
-Status: DRAFT, to confirm and own before interviews.
+Status: accepted and implemented.
 
 ## Context
 Sources are simulated and land in a landing zone. Bronze rows need audit columns (ingested time, source file,
@@ -9,7 +9,7 @@ batch ID) and watermark-based incremental loads.
 1. OneLake shortcuts to the landing zone (no copy, pointer only)
 2. Copy into bronze with a metadata-driven pipeline
 
-## Decision (proposed)
+## Decision
 Copy into bronze.
 
 ## Why

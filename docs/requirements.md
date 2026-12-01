@@ -33,7 +33,7 @@ customer's usage falls off before renewal.
 |---|---|---|
 | Marketing | campaigns, ad spend, web sessions | batch files (CSV, Parquet) |
 | CRM | accounts, contacts, opportunities | relational source, loaded by pipeline |
-| Billing | subscriptions, invoices, invoice lines | per playbook; format to be decided in Phase 2 |
+| Billing | subscriptions, invoices, invoice lines | batch files (CSV and JSON with nested invoice lines) |
 | Product telemetry | usage events, trial signups | streaming |
 
 ## Assumptions

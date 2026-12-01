@@ -1,6 +1,6 @@
 # Northwind Cloud: Fabric Revenue Intelligence Platform
 
-> Status: complete for the portfolio scope (Bronze, Silver, Gold, orchestration, security, semantic model, Git and dev-to-prod promotion). Real-time, a recovery test and prod data load were deliberately left out; see Scope. Built as a client-style engagement on Microsoft Fabric.
+> Status: complete for the portfolio scope (Bronze, Silver, Gold, orchestration, security, semantic model, Git and dev-to-prod promotion). Real-time, a failure-recovery test and a prod data load are out of scope; see Scope notes. Built as a client-style engagement on Microsoft Fabric.
 
 ## Architecture (as built)
 ```mermaid
@@ -15,7 +15,7 @@ flowchart LR
   GIT[GitHub + nw-pipeline: nw-dev to nw-prod] -.-> P
 ```
 
-See the [end-to-end walkthrough with screenshots](docs/case-study.md#end-to-end-walkthrough).
+See the [case study with screenshots](docs/case-study.md) and the [project journey: steps, considerations and decisions](docs/project-journey.md).
 
 ## Problem
 Leadership gets three different revenue numbers because marketing, sales and finance use separate systems.
@@ -26,16 +26,18 @@ This platform ingests marketing, CRM, billing and product telemetry into one gov
 | Phase | What | Status |
 |---|---|---|
 | 0 | Repo skeleton, requirements, architecture, first two decisions, naming conventions | done |
-| 1 | Environment: workspaces, Git, deployment pipeline | partial: workspaces and Git in place; deployment pipeline in Phase 11 |
+| 1 | Environment: workspaces, Git, deployment pipeline | done |
 | 2 | Synthetic source data generated in Fabric (50-100M rows, deliberate mess) | done |
 | 3 | Bronze: metadata-driven ingestion | done |
 | 4 | Silver, with incremental load | done |
-| 5 | Gold star schema and rerunnable load | built; data dictionary and views open |
-| 6 | Orchestration | built: parameters, per-step failure paths, semantic model refresh, daily schedule; event trigger proven once (OneLake FileCreated via Activator started the pipeline) then removed; recovery test not done |
+| 5 | Gold star schema and rerunnable load | done; data dictionary in `docs/data-dictionary.md` |
+| 6 | Orchestration | built: parameters, per-step failure paths, semantic model refresh, daily schedule; event trigger proven once (OneLake FileCreated via Activator started the pipeline) then removed; failure paths built, not exercised by a deliberate failure |
 | 7 | Real-time | out of scope for this project |
 | 8 | Security | RLS done; CLS and masking as definitions; no model RLS, no sensitivity label (tenant) |
 | 9 | Semantic model | built: 18 relationships, 12 measures, validated, promoted |
-| 10 to 12 | Per playbook | 10 skipped; 11 (feature branch to main, SQL database project of wh_gold, dev to prod deployment pipeline) and 12 todo |
+| 10 | Monitoring and cost | out of scope for this project |
+| 11 | Source control and promotion | done: feature branch, pull request and merge to main; SQL database project of `wh_gold`; dev to prod deployment pipeline |
+| 12 | Documentation | done: case study, runbook, data dictionary, decision records, project journey |
 
 ## Results
 Real numbers only, measured:

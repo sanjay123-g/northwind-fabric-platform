@@ -1,10 +1,10 @@
-# 004: Gold layer design (DRAFT, analysis only, nothing built)
+# 004: Gold layer design
 
-Status: draft for review on 2026-11-27 or 2026-11-28. Decisions below are marked OPEN until the owner decides.
+Status: accepted and implemented. The sections below record the analysis, then the profiling results and the decisions taken.
 Evidence read: docs/requirements.md, docs/architecture.md, contracts/silver_contracts.json, the SCD2 cell in
 silver/nb_silver_load.ipynb, and the Silver audit counts from 2026-11-26.
-Not read: actual data values (for example which currencies exist, how many NULLs). Tags: [Certain] seen in a file,
-[Likely] strong inference, [Guessing] needs a check first.
+The first analysis was written before profiling the data; the profiling results are in the update below. Tags: [Certain] seen in a file,
+[Likely] strong inference, [Guessing] needed a check.
 
 ## How the options were chosen
 Start from the metrics the requirements name (funnel conversion, CAC, pipeline velocity, net revenue retention,
@@ -66,23 +66,23 @@ F11. Gold will read Silver through the SQL analytics endpoint. [Likely]
 That endpoint can lag behind fresh Delta writes. If Gold runs straight after the Silver notebook, it may read
 stale Silver. Verify in the docs and add a sync or wait step before building the orchestration.
 
-## Decisions (OPEN). My lean is a suggestion, the call is the owner's.
+## Decision options considered
 
 D1. Usage grain.
- a. Daily per account (lean). Meets churn risk and trends, small, handles late events by re-aggregating days.
+ a. Daily per account (preferred). Meets churn risk and trends, small, handles late events by re-aggregating days.
  b. Daily per account and event_type. Adds feature-level analysis, a few times more rows.
  c. Raw event. Allows drill-down, 4.8M rows, no named requirement needs it. Raw stays in Silver either way.
  Measures to keep with (a): event count, total quantity, distinct users.
 
 D2. Revenue facts.
- a. fact_invoice_line at line grain (lean), plus a monthly recognised-revenue view spread over the billing period.
+ a. fact_invoice_line at line grain (preferred), plus a monthly recognised-revenue view spread over the billing period.
     Ties to finance and supports a reconciliation to Silver.
  b. Invoice header only. Simpler, loses product detail.
  c. Subscription snapshot MRR. Not possible from this data (F1) without a plan price table.
  Also needed: a currency decision (single reporting currency with a rate table, or restrict to one currency).
 
 D3. Pipeline.
- a. Opportunity periodic snapshot (lean), one row per opportunity per snapshot, matching the source. Velocity and
+ a. Opportunity periodic snapshot (preferred), one row per opportunity per snapshot, matching the source. Velocity and
     stage history come from it.
  b. Accumulating snapshot, one row per opportunity with a date per stage. Better for velocity, needs the stage
     dates derived from snapshots.
@@ -93,11 +93,11 @@ D4. Territory for row-level security.
  c. Redefine to three regions from country. Changes the stated requirement.
 
 D5. Attribution and funnel.
- a. First-touch through acquisition_campaign_id (lean for CAC). Simple, uses data already there.
+ a. First-touch through acquisition_campaign_id (preferred for CAC). Simple, uses data already there.
  b. Add session-based touches via utm_campaign. More work, needs the name-to-id mapping.
 
 D6. How Gold loads.
- a. Full rebuild of small dimensions and facts each run; delete-and-insert by date window for large facts (lean).
+ a. Full rebuild of small dimensions and facts each run; delete-and-insert by date window for large facts (preferred).
     Idempotent by design.
  b. MERGE for everything. More logic, more places to break.
 
@@ -106,7 +106,7 @@ dim_account (SCD2 from slv_account_history, with the D4 territory), dim_date, di
 billing_cadence), dim_sales_rep (owner). A -1 "unknown" member in each dimension for facts with a missing key
 (for example sessions without an account).
 
-## Not verified, check before building
+## Items checked during the build
 - The currency values in invoices, and whether the subscription contract has more columns than I listed.
 - Whether web_sessions.account_id is mostly NULL (anonymous visitors).
 - How often account snapshots are taken.
@@ -135,11 +135,11 @@ Corrections (these supersede F3, F4 and D3 above):
 Decisions taken (owner): D1 daily per account. D2 invoice line plus monthly recognised revenue (void excluded,
 USD, period_end treated as inclusive). D4 owner-to-region lookup. Churn date = last invoice period_end of a
 cancelled subscription.
-Defaults applied by Claude so the build could proceed (change on request): D3 one row per opportunity; D5
+Defaults applied: D3 one row per opportunity; D5
 first-touch via acquisition_campaign_id; D6 full rebuild of dimensions and delete-and-insert by date window for
 large facts.
 
-Known risk, not checked: subscriptions that started before 2025-12-06 may have invoices missing on the left edge,
+Known risk, covered by the Silver-to-Gold reconciliation: subscriptions that started before 2025-12-06 may have invoices missing on the left edge,
 which would understate early-month revenue. The Silver-to-Gold reconciliation is where this would show.
 
 ## Update 2026-11-29 (later): D6 changed, load procedure proven

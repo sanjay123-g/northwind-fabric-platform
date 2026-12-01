@@ -1,5 +1,5 @@
 # Naming conventions
-Playbook examples first; the rest follow the same pattern.
+Examples first; the rest follow the same pattern.
 
 | Item | Pattern | Example |
 |---|---|---|

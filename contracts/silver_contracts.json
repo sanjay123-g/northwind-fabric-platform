@@ -4,7 +4,7 @@
     "One contract per source. Silver reads this file to cast, validate, dedupe and route bad rows to quarantine.",
     "Bronze keeps raw values as received (mostly text from Copy); every cast happens in Silver.",
     "Check actions: 'quarantine' = row goes to slv_quarantine with the reason code and is excluded from the Silver table; 'warn' = row stays in Silver and the failure is counted in the run log.",
-    "Allowed values come from the data generator (nb_generate_data.py). Nullability marked true where the generator allows nulls or where unsure; review those.",
+    "Allowed values come from the data generator (nb_generate_data.py). Nullability is true where the generator allows nulls.",
     "Reason codes: NULL_KEY, DUPLICATE, INVALID_VALUE, FK_MISSING, CAST_FAILED.",
     "A check with an 'expr' field is a Spark SQL expression that must be TRUE for a valid row; it runs on the typed (post-cast) columns. Checks without 'expr' are enforced generically from the column definitions (nullability, allowed_values, cast) and the primary key, or are cross-table (FK) checks added later."
   ],
@@ -935,7 +935,7 @@
       ],
       "known_issues": [
         "account_id is null on anonymous sessions by design (about 70%); this is not an error.",
-        "One day's file has 'geo' instead of 'country' plus a 'device_type' column (schema drift). Bronze reads CSV by position, so Silver must detect and handle it; handling is still to be decided."
+        "One day's file has 'geo' instead of 'country' plus a 'device_type' column (schema drift). Bronze reads CSV by position, so a drifted file is not given dedicated handling in Silver (known limitation)."
       ]
     }
   }

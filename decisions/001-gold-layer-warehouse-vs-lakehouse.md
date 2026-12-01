@@ -1,5 +1,5 @@
 # 001 Gold layer: Warehouse vs Lakehouse
-Status: DRAFT, to confirm and own before interviews.
+Status: accepted and implemented.
 
 ## Context
 Gold serves a star schema to the semantic model and must enforce regional row-level security for sales reps
@@ -9,7 +9,7 @@ Gold serves a star schema to the semantic model and must enforce regional row-le
 1. Warehouse (T-SQL, multi-table transactions, native RLS/CLS/DDM in T-SQL)
 2. Lakehouse (Spark-first, Delta tables, SQL analytics endpoint read-only)
 
-## Decision (proposed)
+## Decision
 Warehouse for gold; lakehouses for bronze and silver.
 
 ## Why

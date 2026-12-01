@@ -1,38 +1,27 @@
 # Architecture
 
-Medallion lakehouse (bronze, silver, gold) with a warehouse serving layer, a real-time path through
-Eventstream and Eventhouse, and a Direct Lake semantic model.
+Medallion architecture on Microsoft Fabric: Bronze and Silver lakehouses, a Gold warehouse and a Direct Lake semantic model, orchestrated by one metadata-driven pipeline and promoted from dev to prod with a deployment pipeline.
 
 ```mermaid
 flowchart LR
-  M[Marketing: CSV/Parquet files] --> P
-  C[CRM: relational source] --> P
-  B[Billing] --> P
-  P[Data Factory: metadata-driven master + child pipelines] --> BR[(lh_bronze)]
-  BR -->|Spark notebooks, config-driven| SI[(lh_silver + quarantine, watermark, audit tables)]
-  SI -->|T-SQL star schema| G[(wh_gold)]
-  G --> SM[Direct Lake semantic model] --> R[Power BI report]
-  T[Product telemetry: streaming] --> ES[Eventstream] --> EH[(Eventhouse / KQL)]
-  EH --> A[Activator alerts]
-  EH --> SM
-  GIT[GitHub + deployment pipeline: Dev to Prod] -.-> P
-  MON[Monitoring hub, Capacity Metrics, audit tables] -.-> P
+  L[Landing zone: simulated sources] --> P[pl_bronze_ingest: Lookup, ForEach, Switch]
+  CFG[(ctl.source_config, ctl.watermark, ctl.run_log)] --> P
+  P --> BR[(lh_bronze)]
+  BR -->|nb_silver_load: contracts, quarantine, MERGE| SI[(lh_silver)]
+  SI -->|gold.usp_load_gold: MERGE dims, reload facts, 12 checks| G[(wh_gold)]
+  G --> SM[sm_northwind_revenue: Direct Lake]
+  EV[Activator: OneLake FileCreated] -.-> P
+  GIT[GitHub + nw-pipeline: nw-dev to nw-prod] -.-> P
 ```
 
-## Target components
-- Workspaces: dev and prod, connected to Git, joined by a deployment pipeline
-- Bronze lakehouse, silver lakehouse, gold warehouse
-- Data Factory pipelines: one master orchestrator plus child pipelines
-- Spark notebooks (PySpark and Spark SQL) with a shared, config-driven framework
-- Eventstream, Eventhouse (KQL database), Activator alerts
-- Semantic model (Direct Lake) and Power BI report
-- Monitoring: Monitoring hub, Capacity Metrics app, audit tables
+## Components
+- Workspaces: `nw-dev` and `nw-prod`, joined by the deployment pipeline `nw-pipeline`; `nw-dev` is connected to GitHub.
+- Bronze lakehouse `lh_bronze`, Silver lakehouse `lh_silver`, Gold warehouse `wh_gold` (also holds the `ctl` control tables and the `security` objects).
+- Pipeline `pl_bronze_ingest`; notebooks `nb_generate_data`, `nb_bronze_loader`, `nb_silver_load`, `nb_silver_test`; environment `env_nw`.
+- Semantic model `sm_northwind_revenue` (Direct Lake on OneLake).
+- Observability: Monitor hub run history, `ctl.run_log`, `slv_load_audit`, `slv_dq_results`, `ctl.gold_reconciliation`.
 
-## Table inventory (targets)
-- Bronze (about 8): campaigns, ad_spend, web_sessions, crm_accounts, crm_contacts, crm_opportunities,
-  billing_subscriptions, billing_invoice_lines, plus raw usage events
-- Silver (about 8 to 10): cleaned versions of the above, a quarantine table, a watermark control table,
-  a pipeline audit table
-- Gold (about 10): facts for subscription revenue, pipeline, marketing spend, product usage; dimensions for
-  account (type 2), date, region, campaign, product, sales rep
-- Real-time (1 to 2): trial signup events, usage events in the Eventhouse
+## Tables
+- Bronze: 9 tables (campaigns, ad_spend, web_sessions, accounts, contacts, opportunities, subscriptions, invoices, usage events).
+- Silver: typed and validated tables plus quarantine, watermark, load audit and data-quality result tables (15 `slv_*` tables).
+- Gold: 6 facts and 5 dimensions; full column list in [data-dictionary.md](data-dictionary.md).

@@ -1,5 +1,5 @@
 # 003 Bronze ingestion mechanism: pipeline Copy activity vs Copy job vs notebook
-Status: DRAFT, to confirm and own before interviews.
+Status: accepted and implemented.
 Note: written after the Bronze build, when Copy job was raised as an alternative. Decision 002 chose
 "copy into bronze" but did not compare the copy mechanisms; this record does.
 
@@ -13,7 +13,7 @@ watermark we can query and show. Two sources (invoices, web_sessions) already lo
 2. Copy job (native incremental copy of files by last-modified time, state managed by Copy job)
 3. One Spark notebook for every source
 
-## Decision (proposed)
+## Decision
 Option 1 for Copy-loaded sources, with the notebook route kept for invoices and web_sessions.
 
 ## Why
@@ -22,7 +22,7 @@ keeps the watermark in a table we own and can query, reset and report on; Copy j
 internally. One pattern (Lookup watermark, load, Stored procedure saves watermark) is used for Copy and notebook
 sources alike. Per-source logging and routing sit in the pipeline.
 
-## Not verified
+## Not evaluated
 How much per-source routing and logging a Copy job gives compared with a pipeline. Whether Copy job could write
 our audit columns exactly as built (its docs mention audit columns).
 
