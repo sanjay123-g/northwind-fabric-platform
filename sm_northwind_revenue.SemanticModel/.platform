@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "SemanticModel",
+    "displayName": "sm_northwind_revenue"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "c720e1ae-dc5e-4542-9ca6-2d79b1ee719d"
+  }
+}

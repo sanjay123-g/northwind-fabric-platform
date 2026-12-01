@@ -1,0 +1,73 @@
+relationship f837a9cb-ace3-744a-60a5-bb9d1975ce78
+	fromColumn: fact_invoice_line.account_key
+	toColumn: dim_account.account_key
+
+relationship 35a2dcc0-a3b5-335a-95aa-59317beb7e7d
+	fromColumn: fact_invoice_line.product_key
+	toColumn: dim_product.product_key
+
+relationship 3ae256fa-611f-35a2-8e98-6eeecb31f482
+	fromColumn: fact_invoice_line.invoice_date_key
+	toColumn: dim_date.date_key
+
+relationship 0e2f903c-3289-1768-3d1a-d187d8dc906f
+	fromColumn: fact_revenue_monthly.account_key
+	toColumn: dim_account.account_key
+
+relationship 93295203-23fe-aa49-ec1c-50982a869608
+	fromColumn: fact_revenue_monthly.product_key
+	toColumn: dim_product.product_key
+
+relationship 4804ce56-6e34-be45-5b04-12230c3c0194
+	fromColumn: fact_revenue_monthly.month_key
+	toColumn: dim_date.date_key
+
+relationship e99a64eb-446f-f90c-274e-2fff0f6f2d53
+	fromColumn: fact_usage_daily.account_key
+	toColumn: dim_account.account_key
+
+relationship b65d8b94-6c91-221e-805c-205d08bb31c1
+	fromColumn: fact_usage_daily.date_key
+	toColumn: dim_date.date_key
+
+relationship e0b587f5-4bc2-2eef-a7cf-d66ac48e57cf
+	fromColumn: fact_opportunity.account_key
+	toColumn: dim_account.account_key
+
+relationship ed20c2ce-dd7b-58f6-5d3c-1545ca6a8427
+	fromColumn: fact_opportunity.created_date_key
+	toColumn: dim_date.date_key
+
+relationship e554d2b3-180b-0eb7-ec4f-609c52cdeb40
+	isActive: false
+	fromColumn: fact_opportunity.close_date_key
+	toColumn: dim_date.date_key
+
+relationship 1a976bb1-1883-b98b-3027-c419104bb4db
+	fromColumn: fact_subscription.account_key
+	toColumn: dim_account.account_key
+
+relationship 0a18ec89-a8d8-d5f6-dba1-396e974ec107
+	fromColumn: fact_subscription.product_key
+	toColumn: dim_product.product_key
+
+relationship f106f5ba-3270-d550-408d-e32c3b87fdad
+	fromColumn: fact_subscription.start_date_key
+	toColumn: dim_date.date_key
+
+relationship 4406f827-cf22-d708-5398-7e362e562a6a
+	fromColumn: fact_ad_spend.campaign_key
+	toColumn: dim_campaign.campaign_key
+
+relationship 66324e52-64b0-a424-276f-cb50b729bea4
+	fromColumn: fact_ad_spend.date_key
+	toColumn: dim_date.date_key
+
+relationship ac3cd24c-7181-ab19-c752-adf07f03195e
+	fromColumn: dim_account.sales_rep_key
+	toColumn: dim_sales_rep.sales_rep_key
+
+relationship 1289c182-b94d-de06-9c22-7e6023e7b2f3
+	fromColumn: dim_account.acquisition_campaign_key
+	toColumn: dim_campaign.campaign_key
+

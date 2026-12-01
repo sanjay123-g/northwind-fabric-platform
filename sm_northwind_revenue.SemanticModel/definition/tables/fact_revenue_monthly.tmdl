@@ -1,0 +1,110 @@
+table fact_revenue_monthly
+	lineageTag: f98155f4-96a9-4298-9967-b7aa11e66aca
+	sourceLineageTag: [gold].[fact_revenue_monthly]
+
+	measure 'Recognised Revenue' = SUM(fact_revenue_monthly[recognised_amount])
+		formatString: \$#,0.###############;(\$#,0.###############);\$#,0.###############
+		lineageTag: c058050e-241c-46d0-b994-132a3606d089
+
+		annotation PBI_FormatHint = {"currencyCulture":"en-US"}
+
+	measure NRR = ```
+			
+			    VAR PriorDates = DATEADD(dim_date[full_date], -3, MONTH)
+			    VAR BaseAccounts =
+			        CALCULATETABLE(FILTER(VALUES(dim_account[account_id]), [Recognised Revenue] > 0), PriorDates)
+			    VAR PriorRevenue = CALCULATE([Recognised Revenue], PriorDates)
+			    VAR CurrentRevenueFromBase = CALCULATE([Recognised Revenue], BaseAccounts)
+			    RETURN DIVIDE(CurrentRevenueFromBase, PriorRevenue)
+			```
+		lineageTag: 584baf5f-df42-463d-9411-6f1c53152a35
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column invoice_id
+		dataType: string
+		lineageTag: 3e13b412-32ca-40e2-b110-60dc4779adfb
+		sourceLineageTag: invoice_id
+		summarizeBy: none
+		sourceColumn: invoice_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column line_id
+		dataType: string
+		lineageTag: 2a04c37d-4886-43a3-b1c7-3acdd850043d
+		sourceLineageTag: line_id
+		summarizeBy: none
+		sourceColumn: line_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column account_key
+		dataType: int64
+		formatString: 0
+		lineageTag: af3bc298-77d6-4a30-bd91-832658fd413a
+		sourceLineageTag: account_key
+		summarizeBy: none
+		sourceColumn: account_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column product_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 9f0422b0-302f-4270-80b4-825442c845f6
+		sourceLineageTag: product_key
+		summarizeBy: none
+		sourceColumn: product_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column month_key
+		dataType: int64
+		formatString: 0
+		lineageTag: c85b65dd-931a-49f1-b1f8-5655964ec15b
+		sourceLineageTag: month_key
+		summarizeBy: none
+		sourceColumn: month_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column days_in_month
+		dataType: int64
+		formatString: 0
+		lineageTag: 9cd1a577-744a-4838-b25f-d1771529096c
+		sourceLineageTag: days_in_month
+		summarizeBy: sum
+		sourceColumn: days_in_month
+
+		annotation SummarizationSetBy = Automatic
+
+	column days_in_period
+		dataType: int64
+		formatString: 0
+		lineageTag: 50d2640d-14da-4e71-83e3-7eda76f753b9
+		sourceLineageTag: days_in_period
+		summarizeBy: sum
+		sourceColumn: days_in_period
+
+		annotation SummarizationSetBy = Automatic
+
+	column recognised_amount
+		dataType: decimal
+		formatString: \$#,0.###############;(\$#,0.###############);\$#,0.###############
+		lineageTag: c44ceb82-34a9-4d14-af1e-15bbc25f7a05
+		sourceLineageTag: recognised_amount
+		summarizeBy: sum
+		sourceColumn: recognised_amount
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"currencyCulture":"en-US"}
+
+	partition fact_revenue_monthly = entity
+		mode: directLake
+		source
+			entityName: fact_revenue_monthly
+			schemaName: gold
+			expressionSource: 'DirectLake - wh_gold'
+

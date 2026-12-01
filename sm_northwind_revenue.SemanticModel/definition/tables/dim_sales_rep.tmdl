@@ -1,0 +1,39 @@
+table dim_sales_rep
+	lineageTag: f11c4294-3e3f-4178-ae62-cd2ad2827cb9
+	sourceLineageTag: [gold].[dim_sales_rep]
+
+	column sales_rep_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 3ee64927-de25-4f54-8c5b-68c54acc22e0
+		sourceLineageTag: sales_rep_key
+		summarizeBy: none
+		sourceColumn: sales_rep_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column owner
+		dataType: string
+		lineageTag: 9ab9d15b-ce53-4dca-861a-5337971f2d9f
+		sourceLineageTag: owner
+		summarizeBy: none
+		sourceColumn: owner
+
+		annotation SummarizationSetBy = Automatic
+
+	column region
+		dataType: string
+		lineageTag: ebfb9a33-7f6d-4033-807b-5ce0bed6434f
+		sourceLineageTag: region
+		summarizeBy: none
+		sourceColumn: region
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_sales_rep = entity
+		mode: directLake
+		source
+			entityName: dim_sales_rep
+			schemaName: gold
+			expressionSource: 'DirectLake - wh_gold'
+

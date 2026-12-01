@@ -1,0 +1,147 @@
+table fact_invoice_line
+	lineageTag: 52299c38-5947-4e31-90c4-1b51ac0aa8f4
+	sourceLineageTag: [gold].[fact_invoice_line]
+
+	measure 'Invoiced Amount' = ```
+			
+			    CALCULATE(SUM(fact_invoice_line[line_amount]), fact_invoice_line[is_void] = 0)
+			```
+		lineageTag: 653330cf-d3de-47df-9fae-efbde1e7f443
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column invoice_id
+		dataType: string
+		lineageTag: da6df8de-f8ad-4420-8b34-a85920df8186
+		sourceLineageTag: invoice_id
+		summarizeBy: none
+		sourceColumn: invoice_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column line_id
+		dataType: string
+		lineageTag: ededfb76-83ce-46f1-a0ce-3024cc89bc3c
+		sourceLineageTag: line_id
+		summarizeBy: none
+		sourceColumn: line_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column account_key
+		dataType: int64
+		formatString: 0
+		lineageTag: bf2f7045-97a0-4827-867c-f199345cb63d
+		sourceLineageTag: account_key
+		summarizeBy: none
+		sourceColumn: account_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column product_key
+		dataType: int64
+		formatString: 0
+		lineageTag: e3a9efd6-d92e-4c51-828c-4b76afd989f3
+		sourceLineageTag: product_key
+		summarizeBy: none
+		sourceColumn: product_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column invoice_date_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 44d7b59e-b619-4764-baf3-79d18a07ae04
+		sourceLineageTag: invoice_date_key
+		summarizeBy: none
+		sourceColumn: invoice_date_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column period_start
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: e0ee4349-5bb0-4c93-a3c7-222319db41e7
+		sourceLineageTag: period_start
+		summarizeBy: none
+		sourceColumn: period_start
+
+		annotation SummarizationSetBy = Automatic
+
+	column period_end
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: 12ea2156-c66a-4d96-9f1c-817ac8abe291
+		sourceLineageTag: period_end
+		summarizeBy: none
+		sourceColumn: period_end
+
+		annotation SummarizationSetBy = Automatic
+
+	column invoice_status
+		dataType: string
+		lineageTag: 9ce2fad6-00da-4760-b3c2-76faa0fb7fc7
+		sourceLineageTag: invoice_status
+		summarizeBy: none
+		sourceColumn: invoice_status
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_void
+		dataType: int64
+		formatString: 0
+		lineageTag: 80a955fc-ec84-484a-bdb7-b0d46350b590
+		sourceLineageTag: is_void
+		summarizeBy: sum
+		sourceColumn: is_void
+
+		annotation SummarizationSetBy = Automatic
+
+	column product_name
+		dataType: string
+		lineageTag: 17c0c8d7-53ef-4f51-99b5-b27b5634739d
+		sourceLineageTag: product_name
+		summarizeBy: none
+		sourceColumn: product_name
+
+		annotation SummarizationSetBy = Automatic
+
+	column quantity
+		dataType: int64
+		formatString: 0
+		lineageTag: 807fb9aa-eac3-47e3-838d-3d8b236b69c4
+		sourceLineageTag: quantity
+		summarizeBy: sum
+		sourceColumn: quantity
+
+		annotation SummarizationSetBy = Automatic
+
+	column unit_price
+		dataType: double
+		lineageTag: fac33500-5ba0-420f-8bcb-19a2a22f4064
+		sourceLineageTag: unit_price
+		summarizeBy: sum
+		sourceColumn: unit_price
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column line_amount
+		dataType: double
+		lineageTag: 7fd0bdd6-ddce-42f2-9270-7a3c3f543acd
+		sourceLineageTag: line_amount
+		summarizeBy: sum
+		sourceColumn: line_amount
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	partition fact_invoice_line = entity
+		mode: directLake
+		source
+			entityName: fact_invoice_line
+			schemaName: gold
+			expressionSource: 'DirectLake - wh_gold'
+

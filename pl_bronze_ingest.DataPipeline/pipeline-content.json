@@ -1,0 +1,1562 @@
+{
+  "properties": {
+    "activities": [
+      {
+        "type": "Lookup",
+        "typeProperties": {
+          "source": {
+            "type": "DataWarehouseSource",
+            "sqlReaderQuery": "SELECT * FROM ctl.source_config WHERE is_active = 1",
+            "partitionOption": "None",
+            "queryTimeout": "02:00:00"
+          },
+          "datasetSettings": {
+            "type": "DataWarehouseTable",
+            "schema": [],
+            "linkedService": {
+              "name": "wh_gold",
+              "properties": {
+                "type": "DataWarehouse",
+                "typeProperties": {
+                  "artifactId": "a0c22006-c966-a2cf-4b8f-74cfad2d1384",
+                  "endpoint": "33n5ke55uf7uhondhnu2sljaya-3skljasi2bwurhobmgxnah3cum.datawarehouse.fabric.microsoft.com",
+                  "workspaceId": "00000000-0000-0000-0000-000000000000"
+                },
+                "annotations": []
+              }
+            },
+            "annotations": []
+          },
+          "firstRowOnly": false
+        },
+        "policy": {
+          "timeout": "0.12:00:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "lkp_sources",
+        "dependsOn": []
+      },
+      {
+        "type": "ForEach",
+        "typeProperties": {
+          "isSequential": true,
+          "items": {
+            "value": "@activity('lkp_sources').output.value",
+            "type": "Expression"
+          },
+          "activities": [
+            {
+              "type": "Switch",
+              "typeProperties": {
+                "on": {
+                  "value": "@item().ingest_method",
+                  "type": "Expression"
+                },
+                "cases": [
+                  {
+                    "value": "copy_csv",
+                    "activities": [
+                      {
+                        "type": "Copy",
+                        "typeProperties": {
+                          "source": {
+                            "type": "DelimitedTextSource",
+                            "formatSettings": {
+                              "type": "DelimitedTextReadSettings"
+                            },
+                            "additionalColumns": [
+                              {
+                                "name": "_batch_id",
+                                "value": {
+                                  "value": "@pipeline().RunId",
+                                  "type": "Expression"
+                                }
+                              },
+                              {
+                                "name": "_ingested_at",
+                                "value": {
+                                  "value": "@utcnow()",
+                                  "type": "Expression"
+                                }
+                              }
+                            ],
+                            "storeSettings": {
+                              "type": "AzureBlobStorageReadSettings",
+                              "recursive": true,
+                              "wildcardFolderPath": {
+                                "value": "@replace(item().landing_path, 'Files/', '')",
+                                "type": "Expression"
+                              },
+                              "wildcardFileName": {
+                                "value": "@concat('*.', item().file_format)",
+                                "type": "Expression"
+                              },
+                              "enablePartitionDiscovery": true
+                            },
+                            "datasetSettings": {
+                              "type": "DelimitedText",
+                              "typeProperties": {
+                                "location": {
+                                  "type": "LakehouseLocation"
+                                },
+                                "columnDelimiter": ",",
+                                "quoteChar": "\"",
+                                "escapeChar": "\\",
+                                "firstRowAsHeader": true
+                              },
+                              "schema": [],
+                              "linkedService": {
+                                "name": "lh_bronze",
+                                "properties": {
+                                  "type": "Lakehouse",
+                                  "typeProperties": {
+                                    "artifactId": "cfc85bea-e2fc-a994-4fa8-314e031b0202",
+                                    "workspaceId": "00000000-0000-0000-0000-000000000000",
+                                    "rootFolder": "Files"
+                                  },
+                                  "annotations": []
+                                }
+                              },
+                              "annotations": []
+                            }
+                          },
+                          "sink": {
+                            "type": "LakehouseTableSink",
+                            "tableActionOption": "OverwriteSchema",
+                            "applyVOrder": false,
+                            "enableTimestampNtz": false,
+                            "partitionOption": "None",
+                            "datasetSettings": {
+                              "type": "LakehouseTable",
+                              "typeProperties": {
+                                "schema": "dbo",
+                                "table": {
+                                  "value": "@item().target_table",
+                                  "type": "Expression"
+                                }
+                              },
+                              "schema": [],
+                              "linkedService": {
+                                "name": "lh_bronze",
+                                "properties": {
+                                  "type": "Lakehouse",
+                                  "typeProperties": {
+                                    "artifactId": "cfc85bea-e2fc-a994-4fa8-314e031b0202",
+                                    "workspaceId": "00000000-0000-0000-0000-000000000000",
+                                    "rootFolder": "Tables"
+                                  },
+                                  "annotations": []
+                                }
+                              },
+                              "annotations": []
+                            }
+                          },
+                          "translator": {
+                            "type": "TabularTranslator",
+                            "typeConversion": true,
+                            "typeConversionSettings": {
+                              "allowDataTruncation": true,
+                              "treatBooleanAsNumber": false
+                            }
+                          },
+                          "enableStaging": false
+                        },
+                        "policy": {
+                          "timeout": "0.01:00:00",
+                          "retry": 2,
+                          "retryIntervalInSeconds": 60,
+                          "secureInput": false,
+                          "secureOutput": false
+                        },
+                        "name": "cp_csv_to_bronze",
+                        "dependsOn": []
+                      }
+                    ]
+                  },
+                  {
+                    "value": "copy_json",
+                    "activities": [
+                      {
+                        "type": "Copy",
+                        "typeProperties": {
+                          "source": {
+                            "type": "JsonSource",
+                            "formatSettings": {
+                              "type": "JsonReadSettings"
+                            },
+                            "additionalColumns": [
+                              {
+                                "name": "_batch_id",
+                                "value": {
+                                  "value": "@pipeline().RunId",
+                                  "type": "Expression"
+                                }
+                              },
+                              {
+                                "name": "_ingested_at",
+                                "value": {
+                                  "value": "@utcnow()",
+                                  "type": "Expression"
+                                }
+                              }
+                            ],
+                            "storeSettings": {
+                              "type": "AzureBlobStorageReadSettings",
+                              "recursive": true,
+                              "wildcardFolderPath": {
+                                "value": "@replace(item().landing_path, 'Files/landing/', '')",
+                                "type": "Expression"
+                              },
+                              "wildcardFileName": {
+                                "value": "@concat('*.', item().file_format)",
+                                "type": "Expression"
+                              },
+                              "enablePartitionDiscovery": true
+                            },
+                            "datasetSettings": {
+                              "type": "Json",
+                              "typeProperties": {
+                                "location": {
+                                  "type": "AzureBlobStorageLocation",
+                                  "container": "landing"
+                                }
+                              },
+                              "schema": {},
+                              "linkedService": {
+                                "name": "lh_bronze",
+                                "properties": {
+                                  "type": "Lakehouse",
+                                  "typeProperties": {
+                                    "artifactId": "cfc85bea-e2fc-a994-4fa8-314e031b0202",
+                                    "workspaceId": "00000000-0000-0000-0000-000000000000",
+                                    "rootFolder": "Files"
+                                  },
+                                  "annotations": []
+                                }
+                              },
+                              "annotations": []
+                            }
+                          },
+                          "sink": {
+                            "type": "LakehouseTableSink",
+                            "tableActionOption": "OverwriteSchema",
+                            "applyVOrder": false,
+                            "enableTimestampNtz": false,
+                            "partitionOption": "None",
+                            "datasetSettings": {
+                              "type": "LakehouseTable",
+                              "typeProperties": {
+                                "schema": "dbo",
+                                "table": {
+                                  "value": "@item().target_table",
+                                  "type": "Expression"
+                                }
+                              },
+                              "schema": [],
+                              "linkedService": {
+                                "name": "lh_bronze",
+                                "properties": {
+                                  "type": "Lakehouse",
+                                  "typeProperties": {
+                                    "artifactId": "cfc85bea-e2fc-a994-4fa8-314e031b0202",
+                                    "workspaceId": "00000000-0000-0000-0000-000000000000",
+                                    "rootFolder": "Tables"
+                                  },
+                                  "annotations": []
+                                }
+                              },
+                              "annotations": []
+                            }
+                          },
+                          "translator": {
+                            "type": "TabularTranslator",
+                            "typeConversion": true,
+                            "typeConversionSettings": {
+                              "allowDataTruncation": true,
+                              "treatBooleanAsNumber": false
+                            },
+                            "columnFlattenSettings": {
+                              "treatArrayAsString": false,
+                              "treatStructAsString": false,
+                              "flattenColumnDelimiter": "."
+                            }
+                          },
+                          "enableStaging": false
+                        },
+                        "policy": {
+                          "timeout": "0.1:00:00",
+                          "retry": 2,
+                          "retryIntervalInSeconds": 60,
+                          "secureInput": false,
+                          "secureOutput": false
+                        },
+                        "name": "cp_json_to_bronze",
+                        "dependsOn": []
+                      }
+                    ]
+                  },
+                  {
+                    "value": "copy_parquet",
+                    "activities": [
+                      {
+                        "type": "Copy",
+                        "typeProperties": {
+                          "source": {
+                            "type": "ParquetSource",
+                            "additionalColumns": [
+                              {
+                                "name": "_batch_id",
+                                "value": {
+                                  "value": "@pipeline().RunId",
+                                  "type": "Expression"
+                                }
+                              },
+                              {
+                                "name": "_ingested_at",
+                                "value": {
+                                  "value": "@utcnow()",
+                                  "type": "Expression"
+                                }
+                              }
+                            ],
+                            "storeSettings": {
+                              "type": "AzureBlobStorageReadSettings",
+                              "recursive": true,
+                              "wildcardFolderPath": {
+                                "value": "@replace(item().landing_path, 'Files/landing/', '')",
+                                "type": "Expression"
+                              },
+                              "wildcardFileName": {
+                                "value": "@concat('*.', item().file_format)",
+                                "type": "Expression"
+                              },
+                              "enablePartitionDiscovery": true,
+                              "modifiedDatetimeStart": {
+                                "value": "@activity('lkp_watermark').output.firstRow.watermark_value",
+                                "type": "Expression"
+                              },
+                              "modifiedDatetimeEnd": {
+                                "value": "@pipeline().TriggerTime",
+                                "type": "Expression"
+                              }
+                            },
+                            "formatSettings": {
+                              "type": "ParquetReadSettings"
+                            },
+                            "datasetSettings": {
+                              "type": "Parquet",
+                              "typeProperties": {
+                                "location": {
+                                  "type": "AzureBlobStorageLocation",
+                                  "container": "landing"
+                                },
+                                "compressionCodec": "snappy"
+                              },
+                              "schema": [],
+                              "linkedService": {
+                                "name": "lh_bronze",
+                                "properties": {
+                                  "type": "Lakehouse",
+                                  "typeProperties": {
+                                    "artifactId": "cfc85bea-e2fc-a994-4fa8-314e031b0202",
+                                    "workspaceId": "00000000-0000-0000-0000-000000000000",
+                                    "rootFolder": "Files"
+                                  },
+                                  "annotations": []
+                                }
+                              },
+                              "annotations": []
+                            }
+                          },
+                          "sink": {
+                            "type": "LakehouseTableSink",
+                            "tableActionOption": "Append",
+                            "applyVOrder": false,
+                            "enableTimestampNtz": false,
+                            "datasetSettings": {
+                              "type": "LakehouseTable",
+                              "typeProperties": {
+                                "schema": "dbo",
+                                "table": {
+                                  "value": "@item().target_table",
+                                  "type": "Expression"
+                                }
+                              },
+                              "schema": [],
+                              "linkedService": {
+                                "name": "lh_bronze",
+                                "properties": {
+                                  "type": "Lakehouse",
+                                  "typeProperties": {
+                                    "artifactId": "cfc85bea-e2fc-a994-4fa8-314e031b0202",
+                                    "workspaceId": "00000000-0000-0000-0000-000000000000",
+                                    "rootFolder": "Tables"
+                                  },
+                                  "annotations": []
+                                }
+                              },
+                              "annotations": []
+                            }
+                          },
+                          "translator": {
+                            "type": "TabularTranslator",
+                            "typeConversion": true,
+                            "typeConversionSettings": {
+                              "allowDataTruncation": true,
+                              "treatBooleanAsNumber": false
+                            }
+                          },
+                          "enableStaging": false
+                        },
+                        "policy": {
+                          "timeout": "0.1:00:00",
+                          "retry": 2,
+                          "retryIntervalInSeconds": 60,
+                          "secureInput": false,
+                          "secureOutput": false
+                        },
+                        "name": "cp_parquet_to_bronze",
+                        "dependsOn": [
+                          {
+                            "activity": "lkp_watermark",
+                            "dependencyConditions": [
+                              "Succeeded"
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "Lookup",
+                        "typeProperties": {
+                          "source": {
+                            "type": "DataWarehouseSource",
+                            "sqlReaderQuery": {
+                              "value": "SELECT watermark_value FROM ctl.watermark WHERE source_name = '@{item().source_name}'",
+                              "type": "Expression"
+                            },
+                            "partitionOption": "None",
+                            "queryTimeout": "02:00:00"
+                          },
+                          "datasetSettings": {
+                            "type": "DataWarehouseTable",
+                            "typeProperties": {
+                              "schema": "ctl",
+                              "table": "watermark"
+                            },
+                            "schema": [],
+                            "linkedService": {
+                              "name": "wh_gold",
+                              "properties": {
+                                "type": "DataWarehouse",
+                                "typeProperties": {
+                                  "artifactId": "a0c22006-c966-a2cf-4b8f-74cfad2d1384",
+                                  "endpoint": "33n5ke55uf7uhondhnu2sljaya-3skljasi2bwurhobmgxnah3cum.datawarehouse.fabric.microsoft.com",
+                                  "workspaceId": "00000000-0000-0000-0000-000000000000"
+                                },
+                                "annotations": []
+                              }
+                            },
+                            "annotations": []
+                          },
+                          "firstRowOnly": true
+                        },
+                        "policy": {
+                          "timeout": "0.12:00:00",
+                          "retry": 0,
+                          "retryIntervalInSeconds": 30,
+                          "secureInput": false,
+                          "secureOutput": false
+                        },
+                        "name": "lkp_watermark",
+                        "dependsOn": []
+                      },
+                      {
+                        "type": "SqlServerStoredProcedure",
+                        "typeProperties": {
+                          "storedProcedureName": "ctl.usp_set_watermark",
+                          "storedProcedureParameters": {
+                            "run_id": {
+                              "value": {
+                                "value": "@pipeline().RunId",
+                                "type": "Expression"
+                              },
+                              "type": "String"
+                            },
+                            "source_name": {
+                              "value": {
+                                "value": "@item().source_name",
+                                "type": "Expression"
+                              },
+                              "type": "String"
+                            },
+                            "watermark_value": {
+                              "value": {
+                                "value": "@pipeline().TriggerTime",
+                                "type": "Expression"
+                              },
+                              "type": "String"
+                            }
+                          }
+                        },
+                        "linkedService": {
+                          "name": "wh_gold",
+                          "properties": {
+                            "type": "DataWarehouse",
+                            "typeProperties": {
+                              "artifactId": "a0c22006-c966-a2cf-4b8f-74cfad2d1384",
+                              "endpoint": "33n5ke55uf7uhondhnu2sljaya-3skljasi2bwurhobmgxnah3cum.datawarehouse.fabric.microsoft.com",
+                              "workspaceId": "00000000-0000-0000-0000-000000000000"
+                            },
+                            "annotations": []
+                          }
+                        },
+                        "policy": {
+                          "timeout": "0.12:00:00",
+                          "retry": 0,
+                          "retryIntervalInSeconds": 30,
+                          "secureInput": false,
+                          "secureOutput": false
+                        },
+                        "name": "sp_set_watermark",
+                        "dependsOn": [
+                          {
+                            "activity": "cp_parquet_to_bronze",
+                            "dependencyConditions": [
+                              "Succeeded"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "value": "notebook",
+                    "activities": [
+                      {
+                        "type": "TridentNotebook",
+                        "typeProperties": {
+                          "notebookId": "132aff2c-b102-4dec-898a-29305e4b723e",
+                          "workspaceId": "00000000-0000-0000-0000-000000000000",
+                          "parameters": {
+                            "source_name": {
+                              "value": {
+                                "value": "@item().source_name",
+                                "type": "Expression"
+                              },
+                              "type": "string"
+                            },
+                            "landing_path": {
+                              "value": {
+                                "value": "@item().landing_path",
+                                "type": "Expression"
+                              },
+                              "type": "string"
+                            },
+                            "file_format": {
+                              "value": {
+                                "value": "@item().file_format",
+                                "type": "Expression"
+                              },
+                              "type": "string"
+                            },
+                            "target_table": {
+                              "value": {
+                                "value": "@item().target_table",
+                                "type": "Expression"
+                              },
+                              "type": "string"
+                            },
+                            "batch_id": {
+                              "value": {
+                                "value": "@pipeline().RunId",
+                                "type": "Expression"
+                              },
+                              "type": "string"
+                            },
+                            "watermark_start": {
+                              "value": {
+                                "value": "@activity('lkp_watermark_csv_copy1').output.firstRow.watermark_value",
+                                "type": "Expression"
+                              },
+                              "type": "string"
+                            },
+                            "watermark_end": {
+                              "value": {
+                                "value": "@pipeline().TriggerTime",
+                                "type": "Expression"
+                              },
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "policy": {
+                          "timeout": "0.1:00:00",
+                          "retry": 2,
+                          "retryIntervalInSeconds": 60,
+                          "secureInput": false,
+                          "secureOutput": false
+                        },
+                        "name": "nb_bronze_load",
+                        "dependsOn": [
+                          {
+                            "activity": "lkp_watermark_csv_copy1",
+                            "dependencyConditions": [
+                              "Succeeded"
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "Lookup",
+                        "typeProperties": {
+                          "source": {
+                            "type": "DataWarehouseSource",
+                            "sqlReaderQuery": {
+                              "value": "SELECT watermark_value FROM ctl.watermark WHERE source_name = '@{item().source_name}'",
+                              "type": "Expression"
+                            },
+                            "partitionOption": "None",
+                            "queryTimeout": "02:00:00"
+                          },
+                          "datasetSettings": {
+                            "type": "DataWarehouseTable",
+                            "typeProperties": {
+                              "schema": "ctl",
+                              "table": "watermark"
+                            },
+                            "schema": [],
+                            "linkedService": {
+                              "name": "wh_gold",
+                              "properties": {
+                                "type": "DataWarehouse",
+                                "typeProperties": {
+                                  "artifactId": "a0c22006-c966-a2cf-4b8f-74cfad2d1384",
+                                  "endpoint": "33n5ke55uf7uhondhnu2sljaya-3skljasi2bwurhobmgxnah3cum.datawarehouse.fabric.microsoft.com",
+                                  "workspaceId": "00000000-0000-0000-0000-000000000000"
+                                },
+                                "annotations": []
+                              }
+                            },
+                            "annotations": []
+                          },
+                          "firstRowOnly": true
+                        },
+                        "policy": {
+                          "timeout": "0.12:00:00",
+                          "retry": 0,
+                          "retryIntervalInSeconds": 30,
+                          "secureInput": false,
+                          "secureOutput": false
+                        },
+                        "name": "lkp_watermark_csv_copy1",
+                        "dependsOn": []
+                      },
+                      {
+                        "type": "SqlServerStoredProcedure",
+                        "typeProperties": {
+                          "storedProcedureName": "ctl.usp_set_watermark",
+                          "storedProcedureParameters": {
+                            "run_id": {
+                              "value": {
+                                "value": "@pipeline().RunId",
+                                "type": "Expression"
+                              },
+                              "type": "String"
+                            },
+                            "source_name": {
+                              "value": {
+                                "value": "@item().source_name",
+                                "type": "Expression"
+                              },
+                              "type": "String"
+                            },
+                            "watermark_value": {
+                              "value": {
+                                "value": "@pipeline().TriggerTime",
+                                "type": "Expression"
+                              },
+                              "type": "String"
+                            }
+                          }
+                        },
+                        "linkedService": {
+                          "name": "wh_gold",
+                          "properties": {
+                            "type": "DataWarehouse",
+                            "typeProperties": {
+                              "artifactId": "a0c22006-c966-a2cf-4b8f-74cfad2d1384",
+                              "endpoint": "33n5ke55uf7uhondhnu2sljaya-3skljasi2bwurhobmgxnah3cum.datawarehouse.fabric.microsoft.com",
+                              "workspaceId": "00000000-0000-0000-0000-000000000000"
+                            },
+                            "annotations": []
+                          }
+                        },
+                        "policy": {
+                          "timeout": "0.12:00:00",
+                          "retry": 0,
+                          "retryIntervalInSeconds": 30,
+                          "secureInput": false,
+                          "secureOutput": false
+                        },
+                        "name": "sp_set_watermark_csv_copy1",
+                        "dependsOn": [
+                          {
+                            "activity": "nb_bronze_load",
+                            "dependencyConditions": [
+                              "Succeeded"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "value": "copy_csv_flat",
+                    "activities": [
+                      {
+                        "type": "Copy",
+                        "typeProperties": {
+                          "source": {
+                            "type": "DelimitedTextSource",
+                            "formatSettings": {
+                              "type": "DelimitedTextReadSettings"
+                            },
+                            "additionalColumns": [
+                              {
+                                "name": "_batch_id",
+                                "value": {
+                                  "value": "@pipeline().RunId",
+                                  "type": "Expression"
+                                }
+                              },
+                              {
+                                "name": "_ingested_at",
+                                "value": {
+                                  "value": "@utcnow()",
+                                  "type": "Expression"
+                                }
+                              }
+                            ],
+                            "storeSettings": {
+                              "type": "AzureBlobStorageReadSettings",
+                              "recursive": true,
+                              "wildcardFolderPath": {
+                                "value": "@replace(item().landing_path, 'Files/', '')",
+                                "type": "Expression"
+                              },
+                              "wildcardFileName": {
+                                "value": "@concat('*.', item().file_format)",
+                                "type": "Expression"
+                              },
+                              "enablePartitionDiscovery": false
+                            },
+                            "datasetSettings": {
+                              "type": "DelimitedText",
+                              "typeProperties": {
+                                "location": {
+                                  "type": "LakehouseLocation"
+                                },
+                                "columnDelimiter": ",",
+                                "quoteChar": "\"",
+                                "escapeChar": "\\",
+                                "firstRowAsHeader": true
+                              },
+                              "schema": [],
+                              "linkedService": {
+                                "name": "lh_bronze",
+                                "properties": {
+                                  "type": "Lakehouse",
+                                  "typeProperties": {
+                                    "artifactId": "cfc85bea-e2fc-a994-4fa8-314e031b0202",
+                                    "workspaceId": "00000000-0000-0000-0000-000000000000",
+                                    "rootFolder": "Files"
+                                  },
+                                  "annotations": []
+                                }
+                              },
+                              "annotations": []
+                            }
+                          },
+                          "sink": {
+                            "type": "LakehouseTableSink",
+                            "tableActionOption": "OverwriteSchema",
+                            "applyVOrder": false,
+                            "enableTimestampNtz": false,
+                            "partitionOption": "None",
+                            "datasetSettings": {
+                              "type": "LakehouseTable",
+                              "typeProperties": {
+                                "schema": "dbo",
+                                "table": {
+                                  "value": "@item().target_table",
+                                  "type": "Expression"
+                                }
+                              },
+                              "schema": [],
+                              "linkedService": {
+                                "name": "lh_bronze",
+                                "properties": {
+                                  "type": "Lakehouse",
+                                  "typeProperties": {
+                                    "artifactId": "cfc85bea-e2fc-a994-4fa8-314e031b0202",
+                                    "workspaceId": "00000000-0000-0000-0000-000000000000",
+                                    "rootFolder": "Tables"
+                                  },
+                                  "annotations": []
+                                }
+                              },
+                              "annotations": []
+                            }
+                          },
+                          "translator": {
+                            "type": "TabularTranslator",
+                            "typeConversion": true,
+                            "typeConversionSettings": {
+                              "allowDataTruncation": true,
+                              "treatBooleanAsNumber": false
+                            }
+                          },
+                          "enableStaging": false
+                        },
+                        "policy": {
+                          "timeout": "0.1:00:00",
+                          "retry": 2,
+                          "retryIntervalInSeconds": 60,
+                          "secureInput": false,
+                          "secureOutput": false
+                        },
+                        "name": "cp_csv_flat_to_bronze",
+                        "dependsOn": []
+                      }
+                    ]
+                  },
+                  {
+                    "value": "copy_csv_incr",
+                    "activities": [
+                      {
+                        "type": "Copy",
+                        "typeProperties": {
+                          "source": {
+                            "type": "DelimitedTextSource",
+                            "formatSettings": {
+                              "type": "DelimitedTextReadSettings"
+                            },
+                            "additionalColumns": [
+                              {
+                                "name": "_batch_id",
+                                "value": {
+                                  "value": "@pipeline().RunId",
+                                  "type": "Expression"
+                                }
+                              },
+                              {
+                                "name": "_ingested_at",
+                                "value": {
+                                  "value": "@utcnow()",
+                                  "type": "Expression"
+                                }
+                              }
+                            ],
+                            "storeSettings": {
+                              "type": "AzureBlobStorageReadSettings",
+                              "recursive": true,
+                              "wildcardFolderPath": {
+                                "value": "@replace(item().landing_path, 'Files/landing/', '')",
+                                "type": "Expression"
+                              },
+                              "wildcardFileName": {
+                                "value": "@concat('*.', item().file_format)",
+                                "type": "Expression"
+                              },
+                              "enablePartitionDiscovery": true,
+                              "modifiedDatetimeStart": {
+                                "value": "@activity('lkp_watermark_csv').output.firstRow.watermark_value",
+                                "type": "Expression"
+                              },
+                              "modifiedDatetimeEnd": {
+                                "value": "@pipeline().TriggerTime",
+                                "type": "Expression"
+                              }
+                            },
+                            "datasetSettings": {
+                              "type": "DelimitedText",
+                              "typeProperties": {
+                                "location": {
+                                  "type": "AzureBlobStorageLocation",
+                                  "container": "landing"
+                                },
+                                "columnDelimiter": ",",
+                                "quoteChar": "\"",
+                                "escapeChar": "\\",
+                                "firstRowAsHeader": true
+                              },
+                              "schema": [],
+                              "linkedService": {
+                                "name": "lh_bronze",
+                                "properties": {
+                                  "type": "Lakehouse",
+                                  "typeProperties": {
+                                    "artifactId": "cfc85bea-e2fc-a994-4fa8-314e031b0202",
+                                    "workspaceId": "00000000-0000-0000-0000-000000000000",
+                                    "rootFolder": "Files"
+                                  },
+                                  "annotations": []
+                                }
+                              },
+                              "annotations": []
+                            }
+                          },
+                          "sink": {
+                            "type": "LakehouseTableSink",
+                            "tableActionOption": "Append",
+                            "applyVOrder": false,
+                            "enableTimestampNtz": false,
+                            "datasetSettings": {
+                              "type": "LakehouseTable",
+                              "typeProperties": {
+                                "schema": "dbo",
+                                "table": {
+                                  "value": "@item().target_table",
+                                  "type": "Expression"
+                                }
+                              },
+                              "schema": [],
+                              "linkedService": {
+                                "name": "lh_bronze",
+                                "properties": {
+                                  "type": "Lakehouse",
+                                  "typeProperties": {
+                                    "artifactId": "cfc85bea-e2fc-a994-4fa8-314e031b0202",
+                                    "workspaceId": "00000000-0000-0000-0000-000000000000",
+                                    "rootFolder": "Tables"
+                                  },
+                                  "annotations": []
+                                }
+                              },
+                              "annotations": []
+                            }
+                          },
+                          "translator": {
+                            "type": "TabularTranslator",
+                            "typeConversion": true,
+                            "typeConversionSettings": {
+                              "allowDataTruncation": true,
+                              "treatBooleanAsNumber": false
+                            }
+                          },
+                          "enableStaging": false
+                        },
+                        "policy": {
+                          "timeout": "0.1:00:00",
+                          "retry": 2,
+                          "retryIntervalInSeconds": 60,
+                          "secureInput": false,
+                          "secureOutput": false
+                        },
+                        "name": "cp_csv_to_bronze_incr",
+                        "dependsOn": [
+                          {
+                            "activity": "lkp_watermark_csv",
+                            "dependencyConditions": [
+                              "Succeeded"
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "Lookup",
+                        "typeProperties": {
+                          "source": {
+                            "type": "DataWarehouseSource",
+                            "sqlReaderQuery": {
+                              "value": "SELECT watermark_value FROM ctl.watermark WHERE source_name = '@{item().source_name}'",
+                              "type": "Expression"
+                            },
+                            "partitionOption": "None",
+                            "queryTimeout": "02:00:00"
+                          },
+                          "datasetSettings": {
+                            "type": "DataWarehouseTable",
+                            "typeProperties": {
+                              "schema": "ctl",
+                              "table": "watermark"
+                            },
+                            "schema": [],
+                            "linkedService": {
+                              "name": "wh_gold",
+                              "properties": {
+                                "type": "DataWarehouse",
+                                "typeProperties": {
+                                  "artifactId": "a0c22006-c966-a2cf-4b8f-74cfad2d1384",
+                                  "endpoint": "33n5ke55uf7uhondhnu2sljaya-3skljasi2bwurhobmgxnah3cum.datawarehouse.fabric.microsoft.com",
+                                  "workspaceId": "00000000-0000-0000-0000-000000000000"
+                                },
+                                "annotations": []
+                              }
+                            },
+                            "annotations": []
+                          },
+                          "firstRowOnly": true
+                        },
+                        "policy": {
+                          "timeout": "0.12:00:00",
+                          "retry": 0,
+                          "retryIntervalInSeconds": 30,
+                          "secureInput": false,
+                          "secureOutput": false
+                        },
+                        "name": "lkp_watermark_csv",
+                        "dependsOn": []
+                      },
+                      {
+                        "type": "SqlServerStoredProcedure",
+                        "typeProperties": {
+                          "storedProcedureName": "ctl.usp_set_watermark",
+                          "storedProcedureParameters": {
+                            "run_id": {
+                              "value": {
+                                "value": "@pipeline().RunId",
+                                "type": "Expression"
+                              },
+                              "type": "String"
+                            },
+                            "source_name": {
+                              "value": {
+                                "value": "@item().source_name",
+                                "type": "Expression"
+                              },
+                              "type": "String"
+                            },
+                            "watermark_value": {
+                              "value": {
+                                "value": "@pipeline().TriggerTime",
+                                "type": "Expression"
+                              },
+                              "type": "String"
+                            }
+                          }
+                        },
+                        "linkedService": {
+                          "name": "wh_gold",
+                          "properties": {
+                            "type": "DataWarehouse",
+                            "typeProperties": {
+                              "artifactId": "a0c22006-c966-a2cf-4b8f-74cfad2d1384",
+                              "endpoint": "33n5ke55uf7uhondhnu2sljaya-3skljasi2bwurhobmgxnah3cum.datawarehouse.fabric.microsoft.com",
+                              "workspaceId": "00000000-0000-0000-0000-000000000000"
+                            },
+                            "annotations": []
+                          }
+                        },
+                        "policy": {
+                          "timeout": "0.12:00:00",
+                          "retry": 0,
+                          "retryIntervalInSeconds": 30,
+                          "secureInput": false,
+                          "secureOutput": false
+                        },
+                        "name": "sp_set_watermark_csv",
+                        "dependsOn": [
+                          {
+                            "activity": "cp_csv_to_bronze_incr",
+                            "dependencyConditions": [
+                              "Succeeded"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "defaultActivities": [
+                  {
+                    "type": "Fail",
+                    "typeProperties": {
+                      "message": {
+                        "value": "@concat('Unknown ingest_method for source: ', item().source_name)",
+                        "type": "Expression"
+                      },
+                      "errorCode": "UnknownIngestMethod"
+                    },
+                    "name": "fail_unknown_method",
+                    "dependsOn": []
+                  }
+                ]
+              },
+              "name": "sw_ingest_method",
+              "dependsOn": []
+            },
+            {
+              "type": "SqlServerStoredProcedure",
+              "typeProperties": {
+                "storedProcedureName": "[ctl].[usp_log_run]",
+                "storedProcedureParameters": {
+                  "error_message": {
+                    "value": null,
+                    "type": "String"
+                  },
+                  "finished_at": {
+                    "value": {
+                      "value": "@utcnow()",
+                      "type": "Expression"
+                    },
+                    "type": "DateTime"
+                  },
+                  "rows_read": {
+                    "value": null,
+                    "type": "Int64"
+                  },
+                  "rows_written": {
+                    "value": null,
+                    "type": "Int64"
+                  },
+                  "run_id": {
+                    "value": {
+                      "value": "@pipeline().RunId",
+                      "type": "Expression"
+                    },
+                    "type": "String"
+                  },
+                  "source_name": {
+                    "value": {
+                      "value": "@item().source_name",
+                      "type": "Expression"
+                    },
+                    "type": "String"
+                  },
+                  "started_at": {
+                    "value": {
+                      "value": "@utcnow()",
+                      "type": "Expression"
+                    },
+                    "type": "DateTime"
+                  },
+                  "status": {
+                    "value": "Succeeded",
+                    "type": "String"
+                  }
+                }
+              },
+              "linkedService": {
+                "name": "wh_gold",
+                "properties": {
+                  "type": "DataWarehouse",
+                  "typeProperties": {
+                    "artifactId": "a0c22006-c966-a2cf-4b8f-74cfad2d1384",
+                    "endpoint": "33n5ke55uf7uhondhnu2sljaya-3skljasi2bwurhobmgxnah3cum.datawarehouse.fabric.microsoft.com",
+                    "workspaceId": "00000000-0000-0000-0000-000000000000"
+                  },
+                  "annotations": []
+                }
+              },
+              "policy": {
+                "timeout": "0.12:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 30,
+                "secureInput": false,
+                "secureOutput": false
+              },
+              "name": "log_success",
+              "dependsOn": [
+                {
+                  "activity": "sw_ingest_method",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "SqlServerStoredProcedure",
+              "typeProperties": {
+                "storedProcedureName": "[ctl].[usp_log_run]",
+                "storedProcedureParameters": {
+                  "error_message": {
+                    "value": {
+                      "value": "@activity('sw_ingest_method').error.message",
+                      "type": "Expression"
+                    },
+                    "type": "String"
+                  },
+                  "finished_at": {
+                    "value": {
+                      "value": "@utcnow()",
+                      "type": "Expression"
+                    },
+                    "type": "DateTime"
+                  },
+                  "rows_read": {
+                    "value": null,
+                    "type": "Int64"
+                  },
+                  "rows_written": {
+                    "value": null,
+                    "type": "Int64"
+                  },
+                  "run_id": {
+                    "value": {
+                      "value": "@pipeline().RunId",
+                      "type": "Expression"
+                    },
+                    "type": "String"
+                  },
+                  "source_name": {
+                    "value": {
+                      "value": "@item().source_name",
+                      "type": "Expression"
+                    },
+                    "type": "String"
+                  },
+                  "started_at": {
+                    "value": {
+                      "value": "@utcnow()",
+                      "type": "Expression"
+                    },
+                    "type": "DateTime"
+                  },
+                  "status": {
+                    "value": "Failed",
+                    "type": "String"
+                  }
+                }
+              },
+              "linkedService": {
+                "name": "wh_gold",
+                "properties": {
+                  "type": "DataWarehouse",
+                  "typeProperties": {
+                    "artifactId": "a0c22006-c966-a2cf-4b8f-74cfad2d1384",
+                    "endpoint": "33n5ke55uf7uhondhnu2sljaya-3skljasi2bwurhobmgxnah3cum.datawarehouse.fabric.microsoft.com",
+                    "workspaceId": "00000000-0000-0000-0000-000000000000"
+                  },
+                  "annotations": []
+                }
+              },
+              "policy": {
+                "timeout": "0.12:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 30,
+                "secureInput": false,
+                "secureOutput": false
+              },
+              "name": "log_failure",
+              "dependsOn": [
+                {
+                  "activity": "sw_ingest_method",
+                  "dependencyConditions": [
+                    "Failed"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "name": "fe_sources",
+        "dependsOn": [
+          {
+            "activity": "lkp_sources",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "TridentNotebook",
+        "typeProperties": {
+          "notebookId": "2b391f71-fdab-4579-8d7e-d0778e4c940b",
+          "workspaceId": "00000000-0000-0000-0000-000000000000",
+          "parameters": {
+            "source_name": {
+              "value": "all",
+              "type": "string"
+            },
+            "batch_id": {
+              "value": {
+                "value": "@pipeline().RunId",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "run_maintenance": {
+              "value": true,
+              "type": "bool"
+            }
+          }
+        },
+        "policy": {
+          "timeout": "0.1:00:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 60,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "nb_silver_load",
+        "dependsOn": [
+          {
+            "activity": "fe_sources",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "RefreshSqlEndpoint",
+        "typeProperties": {
+          "workspaceId": "82b494dc-d048-486d-9dc1-61aed01f62a3",
+          "sqlEndpointId": "02c48acb-e976-4d72-b6ab-35fe0a5555b0",
+          "recreateTables": false
+        },
+        "externalReferences": {
+          "connection": "b8708b5c-3677-4207-b45b-114f54fa1df9"
+        },
+        "policy": {
+          "timeout": "0.12:00:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "refresh_silver_endpoint",
+        "dependsOn": [
+          {
+            "activity": "nb_silver_load",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[gold].[usp_load_gold]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@pipeline().RunId",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "a0c22006-c966-a2cf-4b8f-74cfad2d1384",
+              "endpoint": "33n5ke55uf7uhondhnu2sljaya-3skljasi2bwurhobmgxnah3cum.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.12:00:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "load_gold",
+        "dependsOn": [
+          {
+            "activity": "refresh_silver_endpoint",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "PBISemanticModelRefresh",
+        "typeProperties": {
+          "method": "POST",
+          "groupId": "00000000-0000-0000-0000-000000000000",
+          "datasetId": "c720e1ae-dc5e-4542-9ca6-2d79b1ee719d",
+          "commitMode": "Transactional",
+          "objects": [
+            {
+              "table": "dim_account"
+            },
+            {
+              "table": "dim_campaign"
+            },
+            {
+              "table": "dim_date"
+            },
+            {
+              "table": "dim_product"
+            },
+            {
+              "table": "dim_sales_rep"
+            },
+            {
+              "table": "fact_ad_spend"
+            },
+            {
+              "table": "fact_invoice_line"
+            },
+            {
+              "table": "fact_opportunity"
+            },
+            {
+              "table": "fact_revenue_monthly"
+            },
+            {
+              "table": "fact_subscription"
+            },
+            {
+              "table": "fact_usage_daily"
+            }
+          ],
+          "waitOnCompletion": true,
+          "operationType": "SemanticModelRefresh"
+        },
+        "externalReferences": {
+          "connection": "ce06e496-a3d5-41d3-b05f-d2ddda94dc08"
+        },
+        "policy": {
+          "timeout": "0.12:00:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "refresh_semantic_model",
+        "dependsOn": [
+          {
+            "activity": "load_gold",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Fail",
+        "typeProperties": {
+          "message": {
+            "value": "@concat('load_gold failed. env=', pipeline().parameters.env, ', run_date=', if(empty(pipeline().parameters.run_date), formatDateTime(utcNow(), 'yyyy-MM-dd'), pipeline().parameters.run_date), ', run_id=', pipeline().RunId)",
+            "type": "Expression"
+          },
+          "errorCode": "GOLD_LOAD_FAILED"
+        },
+        "name": "fail_load_gold",
+        "dependsOn": [
+          {
+            "activity": "load_gold",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          },
+          {
+            "activity": "fail_endpoint_refresh",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Fail",
+        "typeProperties": {
+          "message": "@concat('nb_silver_load failed. env=', pipeline().parameters.env, ', run_date=', if(empty(pipeline().parameters.run_date), formatDateTime(utcNow(), 'yyyy-MM-dd'), pipeline().parameters.run_date), ', run_id=', pipeline().RunId)",
+          "errorCode": "SILVER_LOAD_FAILED"
+        },
+        "name": "fail_silver_load",
+        "dependsOn": [
+          {
+            "activity": "nb_silver_load",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Fail",
+        "typeProperties": {
+          "message": "@concat('fe_sources failed. env=', pipeline().parameters.env, ', run_date=', if(empty(pipeline().parameters.run_date), formatDateTime(utcNow(), 'yyyy-MM-dd'), pipeline().parameters.run_date), ', run_id=', pipeline().RunId)",
+          "errorCode": "BRONZE_INGEST_FAILED"
+        },
+        "name": "fail_bronze_ingest",
+        "description": "",
+        "dependsOn": [
+          {
+            "activity": "fe_sources",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Fail",
+        "typeProperties": {
+          "message": "@concat('lkp_sources failed. env=', pipeline().parameters.env, ', run_date=', if(empty(pipeline().parameters.run_date), formatDateTime(utcNow(), 'yyyy-MM-dd'), pipeline().parameters.run_date), ', run_id=', pipeline().RunId)",
+          "errorCode": "LOOKUP_FAILED"
+        },
+        "name": "fail_lookup",
+        "dependsOn": [
+          {
+            "activity": "lkp_sources",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Fail",
+        "typeProperties": {
+          "message": "@concat('refresh_silver_endpoint failed. env=', pipeline().parameters.env, ', run_date=', if(empty(pipeline().parameters.run_date), formatDateTime(utcNow(), 'yyyy-MM-dd'), pipeline().parameters.run_date), ', run_id=', pipeline().RunId)",
+          "errorCode": "ENDPOINT_REFRESH_FAILED"
+        },
+        "name": "fail_endpoint_refresh",
+        "dependsOn": [
+          {
+            "activity": "refresh_silver_endpoint",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Fail",
+        "typeProperties": {
+          "message": {
+            "value": "@concat('refresh_semantic_model failed. env=', pipeline().parameters.env, ', run_date=', if(empty(pipeline().parameters.run_date), formatDateTime(utcNow(), 'yyyy-MM-dd'), pipeline().parameters.run_date), ', run_id=', pipeline().RunId)",
+            "type": "Expression"
+          },
+          "errorCode": "SEMANTIC_REFRESH_FAILED"
+        },
+        "name": "fail_semantic_refresh",
+        "dependsOn": [
+          {
+            "activity": "refresh_semantic_model",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      }
+    ],
+    "parameters": {
+      "env": {
+        "type": "string",
+        "defaultValue": "dev"
+      },
+      "run_date": {
+        "type": "string"
+      }
+    }
+  }
+}
