@@ -2,6 +2,21 @@
 
 > Status: complete for the portfolio scope (Bronze, Silver, Gold, orchestration, security, semantic model, Git and dev-to-prod promotion). Real-time, a recovery test and prod data load were deliberately left out; see Scope. Built as a client-style engagement on Microsoft Fabric.
 
+## Architecture (as built)
+```mermaid
+flowchart LR
+  L[Landing zone: simulated sources] --> P[pl_bronze_ingest: Lookup, ForEach, Switch]
+  CFG[(ctl.source_config, ctl.watermark, ctl.run_log)] --> P
+  P --> BR[(lh_bronze)]
+  BR -->|nb_silver_load: contracts, quarantine, MERGE| SI[(lh_silver)]
+  SI -->|gold.usp_load_gold: MERGE dims, reload facts, 12 checks| G[(wh_gold)]
+  G --> SM[sm_northwind_revenue: Direct Lake]
+  EV[Activator: OneLake FileCreated] -.-> P
+  GIT[GitHub + nw-pipeline: nw-dev to nw-prod] -.-> P
+```
+
+See the [end-to-end walkthrough with screenshots](docs/case-study.md#end-to-end-walkthrough).
+
 ## Problem
 Leadership gets three different revenue numbers because marketing, sales and finance use separate systems.
 This platform ingests marketing, CRM, billing and product telemetry into one governed medallion model

@@ -1,4 +1,61 @@
+# Northwind Cloud: case study
 
+## End-to-end walkthrough
+
+The platform takes raw files from four simulated source systems to a governed semantic model, with orchestration, security, source control and promotion to production. Each step below has a screenshot taken from the running workspace.
+
+### 1. The workspace
+Everything lives in the `nw-dev` workspace and is synced to GitHub: environment, Bronze and Silver lakehouses, the Gold warehouse, four notebooks, the pipeline and the semantic model.
+
+![Workspace overview](screenshots/01_workspace_overview_nw_dev.png)
+
+### 2. Orchestration: one pipeline for everything
+`pl_bronze_ingest` reads a control table, loops over each source, loads Bronze, runs the Silver notebook, refreshes the SQL endpoint, loads Gold and refreshes the semantic model. Every step has its own failure box that stops the run with a message naming the step, environment and run id.
+
+![Pipeline canvas](screenshots/02_pipeline_canvas.png)
+
+### 3. A full run, end to end
+Run `81db616f` (2026-11-29) succeeded in about 15 minutes: 41 activity runs, no failure box fired.
+
+![Successful pipeline run](screenshots/03_pipeline_run_succeeded.png)
+
+### 4. Silver: data quality without dropping rows
+Every load checks that rows in equal valid rows plus quarantined rows (`balanced = true`). Bad rows go to a quarantine table with a reason code instead of disappearing, for example 82,946 of 4,921,393 usage events.
+
+![Silver load audit](screenshots/04_silver_audit_and_quarantine.png)
+
+### 5. Gold: reconciled to Silver on every run
+The Gold load writes 12 checks per run. All are 0.00 in every run except recognised revenue versus billed amount (-0.22, rounding).
+
+![Gold reconciliation](screenshots/05_gold_reconciliation_results.png)
+
+### 6. Security: row-level security by region
+A security policy filters six Gold tables by the signed-in user's region through the `security.user_region` mapping table. The screenshot shows the policy in place: the signed-in user is mapped to ALL (unrestricted), and the four regions add up to the full 52,712 invoice lines. The filtered case is described in Phase 8 below.
+
+![Row-level security, ALL regions](screenshots/06_rls_user_mapped_all_four_regions.png)
+
+### 7. Semantic model: the star schema for reporting
+Direct Lake on OneLake over `wh_gold`: 11 tables, 18 relationships, a date table and 12 measures.
+
+![Semantic model, dimensions](screenshots/07a_semantic_model_dimensions.png)
+![Semantic model, fact tables](screenshots/07b_semantic_model_facts.png)
+
+### 8. Event-driven run
+A OneLake FileCreated event on the landing folder started the pipeline through Activator (proven once, then removed).
+
+![Event trigger action invoked](screenshots/08_event_trigger_action_invoked.png)
+
+### 9. Promotion from dev to prod
+The deployment pipeline `nw-pipeline` copied the items to `nw-prod`. Item definitions are promoted, not data.
+
+![Deployment to production succeeded](screenshots/09_deploy_dev_to_prod_success.png)
+
+### 10. Source control
+Changes went through a feature branch and a pull request into `main`.
+
+![Pull request merged](screenshots/10_git_pull_request_merged.png)
+
+---
 ## Phase 3: Metadata-driven Bronze ingestion
 
 **Dates:** 2026-11-23 to 2026-11-24
@@ -199,7 +256,7 @@ Applied in `wh_gold` (`sql/05_column_security_and_masking_reference.sql`, sectio
 
 - Run 81db616f-56c3-4f38-8b64-4b4244deb045 (2026-11-29, started 9:59 PM Pacific) finished Succeeded with 41 activity rows.
 - Every main-path activity completed: lkp_sources, fe_sources (per-source log_success), nb_silver_load, refresh_silver_endpoint, load_gold, refresh_semantic_model. No fail_* box fired.
-- Reconciliation: `ctl.gold_reconciliation` holds 60 rows (12 checks for each of 5 runs, including run 81db616f). Every check is 0.00 in every run except "recognised revenue minus non-void line amount", which is -0.22 in all five (rounding). Screenshot: `docs/screenshots/06_gold_reconciliation_results.png`.
+- Reconciliation: `ctl.gold_reconciliation` holds 60 rows (12 checks for each of 5 runs, including run 81db616f). Every check is 0.00 in every run except "recognised revenue minus non-void line amount", which is -0.22 in all five (rounding). Screenshot: `docs/screenshots/05_gold_reconciliation_results.png`.
 
 ## Phase 11: dev to prod deployment pipeline
 
@@ -220,7 +277,7 @@ Applied in `wh_gold` (`sql/05_column_security_and_masking_reference.sql`, sectio
 - Activator item `act_landing_file_created`, rule `rule_landing_file_created`: source OneLake events, event type `Microsoft.Fabric.OneLake.FileCreated` only (the default of six types was reduced), scoped to `lh_bronze` `Files/landing`, action Run Pipeline `pl_bronze_ingest`.
 - Test: uploaded one small text file to `Files/landing`. The Activator live feed showed the FileCreated event, and the rule's Action table showed one Run Pipeline invocation in the same second (7:01:05 AM UTC).
 - Caveat: the Monitor historical-runs view did not show a new run when checked, so the evidence is the event plus the action invocation, not a Monitor row.
-- The rule was then removed so it cannot start the pipeline again when new data lands. Screenshots: `docs/screenshots/03_event_trigger_*.png`.
+- The rule was then removed so it cannot start the pipeline again when new data lands. Screenshots: `docs/screenshots/08_event_trigger_*.png`.
 
 ## Phase 11 (continued): Git integration
 
