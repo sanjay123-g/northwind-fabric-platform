@@ -355,7 +355,12 @@ Applied in `wh_gold` (`sql/05_column_security_and_masking_reference.sql`, sectio
 - Git stores item definitions only. It does not run or validate code, and GitHub's "Able to merge" only means no line-level conflicts. Validation would need CI such as GitHub Actions.
 - A warehouse is stored in Git as a database project. The SQL project of `wh_gold` is also kept in `database_project/` and documented in `docs/data-dictionary.md`.
 ![Workspace changes committed and synced to the feature branch](screenshots/11_git_commit_synced.png)
+
+![Pull request opened on GitHub: 53 files](screenshots/11_git_pull_request_open.png)
+
 ![Pull request merged into main](screenshots/10_git_pull_request_merged.png)
+
+![Workspace switched back to main](screenshots/11_git_workspace_on_main.png)
 
 
 ## Scope boundaries
