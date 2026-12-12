@@ -56,7 +56,7 @@ What: one pipeline (`pl_bronze_ingest`) reads `ctl.source_config`, loops over ea
 - The identity that runs the Gold load must stay mapped to ALL, otherwise the full reload would delete only visible rows and duplicate the rest.
 - **Column-level security and masking** are written as definitions for reuse; the column-level grant is applied in `wh_gold`.
 - **OneLake security** on `lh_silver`: a role scoped to five tables, excluding quarantine. Roles are additive, so it restricts nobody until the default role is narrowed.
-- Design decisions: row-level security on the semantic model (Direct Lake on OneLake does not use the SQL endpoint for permission checks) and the sensitivity label (disabled by the tenant).
+- Not applied: row-level security on the semantic model (a design choice; Direct Lake on OneLake does not use the SQL policy) and a sensitivity label (disabled by the tenant).
 
 ## Phase 9: semantic model
 Direct Lake on OneLake over `wh_gold`: 11 tables, 18 relationships, `dim_date` as the date table, 12 measures, endorsed as Promoted. NRR uses a 3-month lookback because history starts in 2025-12 with a tiny base.

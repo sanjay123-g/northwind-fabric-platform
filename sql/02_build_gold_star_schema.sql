@@ -1,4 +1,4 @@
--- Build the Gold star schema in wh_gold: schema, small dimensions, dim_account, seven fact tables, and Silver-to-Gold reconciliation
+-- Build the Gold star schema in wh_gold: schema, small dimensions, dim_account, six fact tables, and Silver-to-Gold reconciliation
 -- Run order: (0) CREATE SCHEMA alone once, (1) everything from section 1 down in one run. Sections 1 to 8 are rerunnable while building.
 -- Sources are read from Silver through three-part names (lh_silver.dbo.<table>). Run date: 2026-11-29.
 

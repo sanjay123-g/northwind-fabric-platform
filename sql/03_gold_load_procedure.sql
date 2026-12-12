@@ -2,7 +2,7 @@
   03_gold_load_procedure.sql  (warehouse: wh_gold)
 
   Purpose : rerunnable Gold load. Dimensions are MERGEd (surrogate keys stay stable);
-            the seven fact tables are fully reloaded from Silver inside one transaction;
+            the six fact tables are fully reloaded from Silver inside one transaction;
             12 reconciliation checks are logged to ctl.gold_reconciliation per run.
   Design  : decisions/004-gold-design-analysis.md (D6 changed: full reload, not windowed
             delete-and-insert, because the whole build runs in ~20-25 s).

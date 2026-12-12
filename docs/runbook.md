@@ -26,7 +26,7 @@ Create the silver table schema in prod first (idempotent schema notebook), then 
 5. **Pipeline connections:** open Edit JSON code and search for the dev workspace id `82b494dc`; re-select the warehouse and the Silver SQL endpoint in the activities that show it. Details in `docs/troubleshooting.md`.
 6. **Run once by hand** and read the result inside the target workspace: `ctl.run_log`, `ctl.gold_reconciliation`, and the semantic model.
 
-See `docs/troubleshooting.md` for the issues found and resolved during the first promotion.
+See `docs/troubleshooting.md` for the issues found during the first promotion.
 
 ## Operating notes
 No mailbox on the trial, so alerts are Fail messages in Monitor. Event trigger was proven once and removed.

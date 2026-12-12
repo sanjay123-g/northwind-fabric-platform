@@ -14,8 +14,8 @@ Northwind Cloud is a fictitious B2B SaaS company whose leadership got three diff
 | How well do we close deals? | Win rate on closed opportunities | 74.7% (14,220 won of 19,028 closed) |
 | How fast does pipeline turn into revenue? | Pipeline velocity from open deals, win rate, average deal size and cycle time | Average won cycle 49.4 days, average deal 12,244 |
 | What does it cost to win a customer? | Ad spend divided by new customers | 4,867 per customer (ad spend only; no sales cost) |
-| Are existing customers growing? | Quarterly net revenue retention | Measure built; history under 12 months, so a 3-month lookback |
-| Who can see what? | Regional row-level security on the warehouse | Each user sees only their region's rows |
+| Are existing customers growing? | Quarterly net revenue retention | No result reported: history is under 12 months, so the measure uses a 3-month lookback |
+| Who can see what? | Regional row-level security on the warehouse | Warehouse queries return only the mapped region's rows; the semantic model is not restricted |
 
 ## End-to-end flow
 
@@ -252,6 +252,32 @@ Profiled the data in SQL first, then declared the grain of each fact (Kimball) b
 - Done: star schema, rerunnable load procedure, reconciliation log, Gold wired into the pipeline.
 - Data dictionary: `docs/data-dictionary.md`. The first full pipeline run is documented under Phase 6.
 
+## Phase 6 (continued): Orchestration build status
+`pl_bronze_ingest` now runs: Lookup of sources, ForEach Bronze ingest, `nb_silver_load`, Refresh SQL analytics endpoint, `load_gold`, then `refresh_semantic_model` (Direct Lake refresh, waits on completion). Parameters `env` (default `dev`) and `run_date` (default empty = today) feed the failure messages; both loads are watermark-driven, so `run_date` labels the run and does not select data. Every step has its own failure path: a Fail activity with an error code and a message containing step, env, run_date and run_id. One shared alert is not possible because multiple On fail lines into one activity behave as AND, so there is one Fail box per step. The Office 365 Email activity needs a mailbox, which the trial account does not have, so the alert is the Fail message in Monitor; with a mailbox it would be swapped for an Email or Teams activity. Daily schedule: 03:00 Pacific, ending 2026-12-10 (trial end).
+
+![pl_bronze_ingest: the full chain with a failure path on every step](screenshots/02_pipeline_canvas.png)
+
+The storage event trigger and the failure paths are covered in the sections below.
+
+### Phase 6 (continued): first full run with the extended pipeline
+
+- Run 81db616f-56c3-4f38-8b64-4b4244deb045 (2026-11-29, started 9:59 PM Pacific) finished Succeeded with 41 activity rows.
+- Every main-path activity completed: lkp_sources, fe_sources (per-source log_success), nb_silver_load, refresh_silver_endpoint, load_gold, refresh_semantic_model. No fail_* box fired.
+- Reconciliation: `ctl.gold_reconciliation` holds 60 rows (12 checks for each of 5 runs, including run 81db616f). Every check is 0.00 in every run except "recognised revenue minus non-void line amount", which is -0.22 in all five (rounding).
+
+![Run 81db616f: Succeeded, 41 activity runs, about 15 minutes](screenshots/03_pipeline_run_succeeded.png)
+
+## Phase 6 (continued): event trigger proof (2026-12-01)
+
+- Activator item `act_landing_file_created`, rule `rule_landing_file_created`: source OneLake events, event type `Microsoft.Fabric.OneLake.FileCreated` only (the default of six types was reduced), scoped to `lh_bronze` `Files/landing`, action Run Pipeline `pl_bronze_ingest`.
+- Test: uploaded one small text file to `Files/landing`. The Activator live feed showed the FileCreated event, and the rule's Action table showed one Run Pipeline invocation in the same second (7:01:05 AM UTC).
+- Caveat: the Monitor historical-runs view did not show a new run when checked, so the evidence is the event plus the action invocation, not a Monitor row.
+- The rule was then removed so it cannot start the pipeline again when new data lands. 
+
+![Activator live feed: the FileCreated event was received](screenshots/08_event_trigger_event_received.png)
+
+![Activator rule: one Run Pipeline action invoked for pl_bronze_ingest](screenshots/08_event_trigger_action_invoked.png)
+
 ## Phase 8: Row-level security (Gold warehouse)
 
 ### What was built
@@ -267,9 +293,21 @@ Invoice lines grouped by region: mapped to `ALL` returned four regions summing t
 - Filter predicates also apply to DELETE, so the identity that runs the Gold load must stay mapped to `ALL`, otherwise the full reload would only delete visible rows and duplicate the rest.
 - The predicate function uses SCHEMABINDING: drop the policy, then the function, before altering the tables it reads.
 - The test switches the mapping row for the signed-in user.
-- Column-level security and dynamic data masking are documented as definitions only, for the same reason.
+- Column-level security and dynamic data masking are documented as definitions, described below.
 - No row-level security role on the semantic model (design decision). Because the model uses Direct Lake on OneLake, it does not use the SQL endpoint for permission checks, so the SQL policy does not filter model queries.
 - Sensitivity labels are disabled by the organisation's tenant settings (the Fabric UI reports the setting is turned off), so no label was applied.
+
+### Phase 8 (continued): column-level security and dynamic masking
+Applied in `wh_gold` (`sql/05_column_security_and_masking_reference.sql`, sections 1 and 2): the role `gold_analyst_restricted` and a column-level grant that lets it read `fact_opportunity` without the deal amount. Verified from `sys.database_permissions`: nine granted columns, no `amount`. The role is applied as a definition. The partial mask on `dim_account.account_name` (sections 3 and 4) is written as a definition for reuse, because it alters a table the Gold load rewrites. As with RLS, the Direct Lake on OneLake model does not use the SQL endpoint for permission checks, so neither feature filters model queries.
+
+### Phase 8 (continued): OneLake security on lh_silver
+
+- Created OneLake security role `silverrestrictedreader` on `lh_silver` (2026-11-29), scoped to five silver tables: slv_opportunities, slv_invoices, slv_accounts, slv_dq_results, slv_invoice_lines. The quarantine table is deliberately excluded.
+- Applied as a definition.
+- The role was created with permissions Read and ReadWrite. A true read-only role would use Read only; this was left as created.
+- The default role `DefaultReader` was not changed. OneLake roles are additive (most permissive access wins), so the new role restricts nobody until DefaultReader is removed or narrowed.
+- Workspace Admin, Member and Contributor roles bypass OneLake roles; enforcement applies to Viewer or read-only sharing.
+- Layers: wh_gold is secured with T-SQL (RLS, column grant, masking definition); lh_silver is secured with OneLake roles.
 
 ## Phase 9: Semantic model
 
@@ -290,34 +328,6 @@ Recognised revenue 114,003,503.78 against invoiced 114,003,504 (rounding gap 0.2
 
 ![Semantic model: fact tables and relationships](screenshots/07b_semantic_model_facts.png)
 
-
-## Phase 6 (continued): Orchestration build status
-`pl_bronze_ingest` now runs: Lookup of sources, ForEach Bronze ingest, `nb_silver_load`, Refresh SQL analytics endpoint, `load_gold`, then `refresh_semantic_model` (Direct Lake refresh, waits on completion). Parameters `env` (default `dev`) and `run_date` (default empty = today) feed the failure messages; both loads are watermark-driven, so `run_date` labels the run and does not select data. Every step has its own failure path: a Fail activity with an error code and a message containing step, env, run_date and run_id. One shared alert is not possible because multiple On fail lines into one activity behave as AND, so there is one Fail box per step. The Office 365 Email activity needs a mailbox, which the trial account does not have, so the alert is the Fail message in Monitor; with a mailbox it would be swapped for an Email or Teams activity. Daily schedule: 03:00 Pacific, ending 2026-12-10 (trial end).
-
-![pl_bronze_ingest: the full chain with a failure path on every step](screenshots/02_pipeline_canvas.png)
-
-The storage event trigger and the failure paths are covered in the sections below.
-
-### Phase 8 (continued): column-level security and dynamic masking
-Applied in `wh_gold` (`sql/05_column_security_and_masking_reference.sql`, sections 1 and 2): the role `gold_analyst_restricted` and a column-level grant that lets it read `fact_opportunity` without the deal amount. Verified from `sys.database_permissions`: nine granted columns, no `amount`. The role is applied as a definition. The partial mask on `dim_account.account_name` (sections 3 and 4) is written as a definition for reuse, because it alters a table the Gold load rewrites. As with RLS, the Direct Lake on OneLake model does not use the SQL endpoint for permission checks, so neither feature filters model queries.
-
-### Phase 8 (continued): OneLake security on lh_silver
-
-- Created OneLake security role `silverrestrictedreader` on `lh_silver` (2026-11-29), scoped to five silver tables: slv_opportunities, slv_invoices, slv_accounts, slv_dq_results, slv_invoice_lines. The quarantine table is deliberately excluded.
-- Applied as a definition.
-- The role was created with permissions Read and ReadWrite. A true read-only role would use Read only; this was left as created.
-- The default role `DefaultReader` was not changed. OneLake roles are additive (most permissive access wins), so the new role restricts nobody until DefaultReader is removed or narrowed.
-- Workspace Admin, Member and Contributor roles bypass OneLake roles; enforcement applies to Viewer or read-only sharing.
-- Layers: wh_gold is secured with T-SQL (RLS, column grant, masking definition); lh_silver is secured with OneLake roles.
-
-### Phase 6 (continued): first full run with the extended pipeline
-
-- Run 81db616f-56c3-4f38-8b64-4b4244deb045 (2026-11-29, started 9:59 PM Pacific) finished Succeeded with 41 activity rows.
-- Every main-path activity completed: lkp_sources, fe_sources (per-source log_success), nb_silver_load, refresh_silver_endpoint, load_gold, refresh_semantic_model. No fail_* box fired.
-- Reconciliation: `ctl.gold_reconciliation` holds 60 rows (12 checks for each of 5 runs, including run 81db616f). Every check is 0.00 in every run except "recognised revenue minus non-void line amount", which is -0.22 in all five (rounding).
-
-![Run 81db616f: Succeeded, 41 activity runs, about 15 minutes](screenshots/03_pipeline_run_succeeded.png)
-
 ## Phase 11: dev to prod deployment pipeline
 
 - Deployment pipeline `nw-pipeline` has two stages: Development (nw-dev) and Production (nw-prod). Before the first deploy, all 10 items showed "Only in source" in Production.
@@ -334,21 +344,10 @@ Applied in `wh_gold` (`sql/05_column_security_and_masking_reference.sql`, sectio
 
 - Hardcoded dev reference found and fixed: checking prod `nb_silver_load` showed its default lakehouse correctly bound to `lh_silver` in nw-prod, but line 13 of the setup cell hardcoded the Bronze OneLake path with the nw-dev workspace id. A prod run would have written to prod Silver while reading dev Bronze. Deployment rules could not help: for a notebook the only rule type is the default lakehouse rule, and Bronze is not the default lakehouse, so a string in code is outside what a rule can change.
 - Promotion checklist: a deployment copies definitions, not rows. After the first promotion, prod received its control-table rows from a seed script (`sql/06_seed_source_config.sql`), its Direct Lake on OneLake semantic model was repointed from the dev warehouse to the prod warehouse (semantic link labs), and `nb_generate_data` had its pinned dev workspace removed. These steps are the post-deployment checklist in `docs/runbook.md` (decision 008), ending with a manual run read inside nw-prod.
-- Fix: the notebook now looks up `lh_bronze` in the workspace it runs in (`notebookutils.lakehouse.get("lh_bronze")`, which defaults to the current workspace) and builds the path from the returned workspace id and item id. The change was made once in dev and flows to prod through Git and the deployment pipeline, with no per-deployment edit. Status: applied to the notebook code.
+- Fix: the notebook now looks up `lh_bronze` in the workspace it runs in (`notebookutils.lakehouse.get("lh_bronze")`, which defaults to the current workspace) and builds the path from the returned workspace id and item id. The same code runs in either workspace with no per-deployment edit. Status: applied to the notebook code.
 - At larger scale, environment-specific values would live in variable libraries or in `fabric-cicd` configuration files, so code is never edited per environment.
 - Lesson on order: the lakehouse tables (schema) must exist in the target stage before a warehouse that references them can deploy. Create them with an idempotent schema notebook, then deploy, then load data by running the pipeline in prod.
 - Lesson on checking: a success message from a notebook is not proof of where it wrote. Check the item in the target workspace (the URL carries the workspace id: nw-dev `82b494dc`, nw-prod `4d825ebe`).
-
-## Phase 6 (continued): event trigger proof (2026-12-01)
-
-- Activator item `act_landing_file_created`, rule `rule_landing_file_created`: source OneLake events, event type `Microsoft.Fabric.OneLake.FileCreated` only (the default of six types was reduced), scoped to `lh_bronze` `Files/landing`, action Run Pipeline `pl_bronze_ingest`.
-- Test: uploaded one small text file to `Files/landing`. The Activator live feed showed the FileCreated event, and the rule's Action table showed one Run Pipeline invocation in the same second (7:01:05 AM UTC).
-- Caveat: the Monitor historical-runs view did not show a new run when checked, so the evidence is the event plus the action invocation, not a Monitor row.
-- The rule was then removed so it cannot start the pipeline again when new data lands. 
-
-![Activator live feed: the FileCreated event was received](screenshots/08_event_trigger_event_received.png)
-
-![Activator rule: one Run Pipeline action invoked for pl_bronze_ingest](screenshots/08_event_trigger_action_invoked.png)
 
 ## Phase 11 (continued): Git integration
 
@@ -363,5 +362,3 @@ Applied in `wh_gold` (`sql/05_column_security_and_masking_reference.sql`, sectio
 ![Pull request merged into main](screenshots/10_git_pull_request_merged.png)
 
 ![Workspace switched back to main](screenshots/11_git_workspace_on_main.png)
-
-
