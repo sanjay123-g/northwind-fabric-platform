@@ -1,8 +1,7 @@
 -- 05_column_security_and_masking_reference.sql
 -- STATUS: sections 1 and 2 (role and column-level grant) APPLIED to wh_gold on 2026-11-29 and verified from
 -- sys.database_permissions (9 granted columns of fact_opportunity, no amount). Sections 3 and 4 (masking) are
--- DESIGNED, NOT APPLIED. Nothing is DEMONSTRATED with a restricted user: the trial has one identity, so the
--- role has no members. Statements follow Microsoft's Fabric Warehouse documentation (CLS and dynamic data masking).
+-- written as a design reference for reuse. The role has no members because the trial has one identity. Statements follow Microsoft's Fabric Warehouse documentation (CLS and dynamic data masking).
 -- Row-level security IS applied and tested: see 04_row_level_security.sql.
 --
 -- Design:

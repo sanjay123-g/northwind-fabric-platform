@@ -48,7 +48,8 @@ from silver_helpers import load_contract, validate_and_split, reconcile
 CONTRACTS = "/lakehouse/default/Files/config/silver_contracts.json"     # the rulebook for all nine sources
 
 # Bronze is not this notebook's default lakehouse, so read its tables directly from their OneLake path
-BRONZE = "abfss://82b494dc-d048-486d-9dc1-61aed01f62a3@onelake.dfs.fabric.microsoft.com/031b0202-314e-4fa8-a994-e2fccfc85bea/Tables/dbo"
+_bronze_lh = notebookutils.lakehouse.get("lh_bronze")
+BRONZE = f"abfss://{_bronze_lh['workspaceId']}@onelake.dfs.fabric.microsoft.com/{_bronze_lh['id']}/Tables/dbo"
 
 def bronze(table_name):
     return spark.read.format("delta").load(f"{BRONZE}/{table_name}")   # load one Bronze Delta table as a DataFrame

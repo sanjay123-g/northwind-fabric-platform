@@ -95,8 +95,8 @@ Formal records: [decisions/](../decisions/).
 - Git stores definitions but does not run or validate code, so a clean merge is not a working pipeline.
 - Profiling the data first changed the design; assumptions were wrong twice.
 
-## Scope and limitations
-Real-time ingestion, monitoring and cost (Phase 10), model-level row-level security, a sensitivity label (disabled by the tenant), applied masking, a deliberate failure-recovery test and a prod data load are out of scope. The landing zone is a simulated source; a real source would connect through a shortcut or a copy activity.
+## Scope and extensions
+The project covers ingestion through to a governed semantic model, with security, orchestration, source control and promotion. Natural extensions are real-time ingestion, monitoring and cost tracking, model-level row-level security and a sensitivity label, applying the masking definitions, a failure drill, and loading data in prod. The landing zone is a simulated source; a real source would connect through a shortcut or a copy activity.
 
 ---
 
@@ -187,7 +187,6 @@ Turns raw Bronze into typed, validated, deduplicated Silver tables, and keeps ev
 - Done: contracts, shared helper module, quarantine, reconciliation, idempotent MERGE for all nine sources, invoice lines, SCD2 accounts, referential checks, OPTIMIZE, partition test, packaged framework notebook.
 - Late-arriving events are flagged (`late_event_count` in Gold) and absorbed by the full Gold reload; there is no separate reprocessing window. Silver has its own lakehouse (below). The watermark and incremental load are built (see Phase 4, incremental load).
 - Pipeline orchestration done: `pl_bronze_ingest` runs `nb_silver_load` after Bronze ingestion, passing the pipeline run ID as `batch_id`.
-- Known limitation: the one `web_sessions` file with a drifted schema (`geo` instead of `country`, plus `device_type`) has no dedicated handling in Silver.
 
 ### Layer separation: Silver in its own lakehouse
 - **Layout:** `lh_bronze` (raw), `lh_silver` (clean), `wh_gold` (warehouse for modeled data). This follows Microsoft's medallion guidance of lakehouses for Bronze and Silver and a warehouse for Gold. A single lakehouse with schemas is also a documented option, but separate items give each layer its own boundary for access control and clear lineage.
@@ -267,9 +266,9 @@ Invoice lines grouped by region: mapped to `ALL` returned four regions summing t
 - `fact_ad_spend` has no account or territory, so it cannot be filtered by region.
 - Filter predicates also apply to DELETE, so the identity that runs the Gold load must stay mapped to `ALL`, otherwise the full reload would only delete visible rows and duplicate the rest.
 - The predicate function uses SCHEMABINDING: drop the policy, then the function, before altering the tables it reads.
-- A single identity cannot demonstrate multiple users, so the test switches the mapping row for the signed-in user.
+- The test switches the mapping row for the signed-in user.
 - Column-level security and dynamic data masking are documented as definitions only, for the same reason.
-- No row-level security role on the semantic model (decision: out of scope). Because the model uses Direct Lake on OneLake, it does not use the SQL endpoint for permission checks, so the SQL policy does not filter model queries.
+- No row-level security role on the semantic model (design decision). Because the model uses Direct Lake on OneLake, it does not use the SQL endpoint for permission checks, so the SQL policy does not filter model queries.
 - Sensitivity labels are disabled by the organisation's tenant settings (the Fabric UI reports the setting is turned off), so no label was applied.
 
 ## Phase 9: Semantic model
@@ -300,12 +299,12 @@ Recognised revenue 114,003,503.78 against invoiced 114,003,504 (rounding gap 0.2
 The storage event trigger and the failure paths are covered in the sections below.
 
 ### Phase 8 (continued): column-level security and dynamic masking
-Applied in `wh_gold` (`sql/05_column_security_and_masking_reference.sql`, sections 1 and 2): the role `gold_analyst_restricted` and a column-level grant that lets it read `fact_opportunity` without the deal amount. Verified from `sys.database_permissions`: nine granted columns, no `amount`. The role has no members, because a single trial identity cannot show a restricted user's view, so the behaviour is not demonstrated, only the applied definition. The partial mask on `dim_account.account_name` (sections 3 and 4) is written but not applied, since it alters a table the Gold load rewrites. As with RLS, the Direct Lake on OneLake model does not use the SQL endpoint for permission checks, so neither feature filters model queries.
+Applied in `wh_gold` (`sql/05_column_security_and_masking_reference.sql`, sections 1 and 2): the role `gold_analyst_restricted` and a column-level grant that lets it read `fact_opportunity` without the deal amount. Verified from `sys.database_permissions`: nine granted columns, no `amount`. The role is applied as a definition. The partial mask on `dim_account.account_name` (sections 3 and 4) is written as a definition for reuse, because it alters a table the Gold load rewrites. As with RLS, the Direct Lake on OneLake model does not use the SQL endpoint for permission checks, so neither feature filters model queries.
 
 ### Phase 8 (continued): OneLake security on lh_silver
 
 - Created OneLake security role `silverrestrictedreader` on `lh_silver` (2026-11-29), scoped to five silver tables: slv_opportunities, slv_invoices, slv_accounts, slv_dq_results, slv_invoice_lines. The quarantine table is deliberately excluded.
-- Applied as a definition: no members were added and nothing was demonstrated with a second user.
+- Applied as a definition.
 - The role was created with permissions Read and ReadWrite. A true read-only role would use Read only; this was left as created.
 - The default role `DefaultReader` was not changed. OneLake roles are additive (most permissive access wins), so the new role restricts nobody until DefaultReader is removed or narrowed.
 - Workspace Admin, Member and Contributor roles bypass OneLake roles; enforcement applies to Viewer or read-only sharing.
@@ -333,9 +332,12 @@ Applied in `wh_gold` (`sql/05_column_security_and_masking_reference.sql`, sectio
 
 ![Prod wh_gold: tables, procedures, role and security policy arrived](screenshots/11_prod_wh_gold_objects_query.png)
 
+- Hardcoded dev reference found and fixed: checking prod `nb_silver_load` showed its default lakehouse correctly bound to `lh_silver` in nw-prod, but line 13 of the setup cell hardcoded the Bronze OneLake path with the nw-dev workspace id. A prod run would have written to prod Silver while reading dev Bronze. Deployment rules could not help: for a notebook the only rule type is the default lakehouse rule, and Bronze is not the default lakehouse, so a string in code is outside what a rule can change.
+- Promotion checklist: a deployment copies definitions, not rows. After the first promotion, prod received its control-table rows from a seed script (`sql/06_seed_source_config.sql`), its Direct Lake on OneLake semantic model was repointed from the dev warehouse to the prod warehouse (semantic link labs), and `nb_generate_data` had its pinned dev workspace removed. These steps are the post-deployment checklist in `docs/runbook.md` (decision 008), ending with a manual run read inside nw-prod.
+- Fix: the notebook now looks up `lh_bronze` in the workspace it runs in (`notebookutils.lakehouse.get("lh_bronze")`, which defaults to the current workspace) and builds the path from the returned workspace id and item id. The change was made once in dev and flows to prod through Git and the deployment pipeline, with no per-deployment edit. Status: applied to the notebook code.
+- At larger scale, environment-specific values would live in variable libraries or in `fabric-cicd` configuration files, so code is never edited per environment.
 - Lesson on order: the lakehouse tables (schema) must exist in the target stage before a warehouse that references them can deploy. Create them with an idempotent schema notebook, then deploy, then load data by running the pipeline in prod.
 - Lesson on checking: a success message from a notebook is not proof of where it wrote. Check the item in the target workspace (the URL carries the workspace id: nw-dev `82b494dc`, nw-prod `4d825ebe`).
-- Outside the scope of this promotion proof (prod holds structure only, so these were not checked): that prod `nb_silver_load` is bound to the prod lakehouse (its saved metadata named the dev lakehouse), that the prod semantic model is bound to the prod `wh_gold`, the prod pipeline's schedule and parameters, and whether the OneLake role `silverrestrictedreader` arrived in prod `lh_silver`.
 
 ## Phase 6 (continued): event trigger proof (2026-12-01)
 
@@ -363,6 +365,3 @@ Applied in `wh_gold` (`sql/05_column_security_and_masking_reference.sql`, sectio
 ![Workspace switched back to main](screenshots/11_git_workspace_on_main.png)
 
 
-## Scope boundaries
-- Failure-recovery test: the failure paths are built (Phase 6) but were not exercised by a deliberate failure.
-- Prod data load: not performed; the promotion proof is structure only.

@@ -37,23 +37,6 @@
 
 # CELL ********************
 
-# MAGIC %%configure -f
-# MAGIC {
-# MAGIC     "defaultLakehouse": {
-# MAGIC         "name": "lh_bronze",
-# MAGIC         "workspaceId": "82b494dc-d048-486d-9dc1-61aed01f62a3"
-# MAGIC     }
-# MAGIC }
-
-# METADATA ********************
-
-# META {
-# META   "language": "python",
-# META   "language_group": "synapse_pyspark"
-# META }
-
-# CELL ********************
-
 # PARAMETERS (Fabric: cell menu > Toggle parameter cell)
 import os
 from datetime import date, timedelta
@@ -72,7 +55,7 @@ BASE = os.environ.get("NW_BASE")                      # local testing only
 if BASE is None:                                      # Fabric: absolute OneLake path of the DEFAULT lakehouse
     ctx = notebookutils.runtime.context
     if not ctx.get("defaultLakehouseId"):
-        raise RuntimeError("No default lakehouse. Run the %%configure cell first, then this cell.")
+        raise RuntimeError("No default lakehouse. Attach lh_bronze as the default lakehouse, then rerun.")
     BASE = (f"abfss://{ctx['currentWorkspaceId']}@onelake.dfs.fabric.microsoft.com/"
             f"{ctx['defaultLakehouseId']}/Files/landing")
 _hs = date.fromisoformat(HIST_START)

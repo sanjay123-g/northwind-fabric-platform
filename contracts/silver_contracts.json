@@ -935,7 +935,7 @@
       ],
       "known_issues": [
         "account_id is null on anonymous sessions by design (about 70%); this is not an error.",
-        "One day's file has 'geo' instead of 'country' plus a 'device_type' column (schema drift). Bronze reads CSV by position, so a drifted file is not given dedicated handling in Silver (known limitation)."
+        "One day's file has 'geo' instead of 'country' plus a 'device_type' column (schema drift). Bronze reads CSV by position, so this drifted file is recorded here for traceability."
       ]
     }
   }

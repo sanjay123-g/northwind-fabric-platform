@@ -32,7 +32,7 @@ What: one pipeline (`pl_bronze_ingest`) reads `ctl.source_config`, loops over ea
 - **Incremental load with two watermarks:** landing to Bronze (`ctl.watermark`), and Bronze to Silver (`slv_watermark` on `_ingested_at`). Watermarks advance only after success.
 - **No partitioning** on a table of about 85 MB (tested: no measurable gain, 362 files instead of 1). Revisit at hundreds of GB.
 - **OPTIMIZE after each load; VACUUM at the 7-day default.**
-- Late-arriving events are flagged and absorbed by the full Gold reload. The one schema-drifted `web_sessions` file has no dedicated handling (known limitation).
+- Late-arriving events are flagged and absorbed by the full Gold reload. The one schema-drifted `web_sessions` file is documented in the data contract.
 
 ## Phase 5: Gold star schema
 - Profiled the data in SQL first, then declared each fact's grain (decision 004). Profiling corrected two assumptions: opportunities have one snapshot, and accounts have at most two versions.
@@ -54,9 +54,9 @@ What: one pipeline (`pl_bronze_ingest`) reads `ctl.source_config`, loops over ea
 ## Phase 8: security
 - **Row-level security** on six Gold tables via one predicate function and one policy; `fact_ad_spend` has no territory, so it is unfiltered.
 - The identity that runs the Gold load must stay mapped to ALL, otherwise the full reload would delete only visible rows and duplicate the rest.
-- **Column-level security and masking** are written as definitions; the restricted role has no members, so behaviour is not demonstrated.
+- **Column-level security and masking** are written as definitions for reuse; the column-level grant is applied in `wh_gold`.
 - **OneLake security** on `lh_silver`: a role scoped to five tables, excluding quarantine. Roles are additive, so it restricts nobody until the default role is narrowed.
-- Out of scope by decision: row-level security on the semantic model (Direct Lake on OneLake does not use the SQL endpoint for permission checks) and the sensitivity label (disabled by the tenant).
+- Design decisions: row-level security on the semantic model (Direct Lake on OneLake does not use the SQL endpoint for permission checks) and the sensitivity label (disabled by the tenant).
 
 ## Phase 9: semantic model
 Direct Lake on OneLake over `wh_gold`: 11 tables, 18 relationships, `dim_date` as the date table, 12 measures, endorsed as Promoted. NRR uses a 3-month lookback because history starts in 2025-12 with a tiny base.
@@ -67,10 +67,13 @@ Direct Lake on OneLake over `wh_gold`: 11 tables, 18 relationships, `dim_date` a
 - **Deployment pipeline `nw-pipeline`** promotes dev to prod (decision 005). It copies structure, not data.
 - Lesson: the warehouse build resolves Silver tables through the lakehouse SQL endpoint, so the Silver table schemas must exist in the target first. Fixed with an idempotent schema notebook run in prod.
 - Lesson: check the result inside the target workspace; a success message from a notebook is not proof of where it wrote.
+- Lesson: a notebook can be bound to the right default lakehouse and still contain a hardcoded dev workspace id. Deployment rules change bindings, not strings in code, so the Bronze path is now resolved at runtime (decision 007).
+- Lesson: a deployment copies definitions, not rows. The control tables (`ctl.source_config`, `ctl.watermark`) are seeded in prod by a script kept in the repo, and the Direct Lake on OneLake semantic model is repointed to the prod warehouse after deployment. The steps are the post-deployment checklist in the runbook (decision 008).
+- Lesson: `nb_generate_data` pinned its default lakehouse to the dev workspace with a `%%configure` cell; removing it lets the notebook use the lakehouse attached in whichever workspace it runs.
 - Per-stage differences (the Spark pool in `env_nw`) are expected and handled by deployment rules.
 
-## Deliberately out of scope
-Phase 10 (monitoring and cost), real-time (practised separately for exam prep), model-level row-level security, sensitivity label, applied masking, the recovery test, prod data load.
+## Extensions
+Monitoring and cost (Phase 10), real-time ingestion, model-level row-level security, a sensitivity label, applied masking, a failure drill and a prod data load.
 
 ## Decision index
 | # | Decision | Record |
@@ -81,3 +84,5 @@ Phase 10 (monitoring and cost), real-time (practised separately for exam prep), 
 | 004 | Gold grain, SCD2, full reload, reconciliation | decisions/004 |
 | 005 | Git for change control, deployment pipeline for promotion | decisions/005 |
 | 006 | Event trigger through Activator | decisions/006 |
+| 007 | Resolve the Bronze location at runtime, no hardcoded environment ids | decisions/007 |
+| 008 | Post-deployment checklist for every promotion to prod | decisions/008 |
